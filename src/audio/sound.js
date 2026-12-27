@@ -1,6 +1,6 @@
 /* =====================================================================
-   Mystery Manor Escape — Warm Web Audio Chimes & Narration Wrapper
-   Chimes check `muted` only; speech checks `muted || narrationMuted`
+   Mystery Manor Escape — Warm Web Audio SFX, Chime Notes & Voice-Over
+   Chimes/SFX check `muted` only; speech checks `muted || narrationMuted`
    so FaceTime on another device stays crystal clear!
    ===================================================================== */
 
@@ -46,10 +46,30 @@ function playTone(freq, startOffset, duration, type = 'sine', gainVal = 0.08) {
   osc.stop(now + duration + 0.02);
 }
 
+export function playNote(freq, duration = 0.45) {
+  if (getState()?.muted) return;
+  playTone(freq, 0, duration, 'sine', 0.11);
+  playTone(freq * 2, 0.01, duration * 0.6, 'triangle', 0.035);
+}
+
 export function playSound(kind = 'tap') {
   if (getState()?.muted) return;
   if (kind === 'tap') {
     playTone(580, 0, 0.07, 'sine', 0.05);
+  } else if (kind === 'click') {
+    playTone(760, 0, 0.045, 'square', 0.025);
+  } else if (kind === 'clink') {
+    playTone(1380, 0, 0.09, 'triangle', 0.06);
+    playTone(1860, 0.025, 0.11, 'sine', 0.045);
+  } else if (kind === 'slide') {
+    playTone(220, 0, 0.12, 'triangle', 0.05);
+    playTone(180, 0.08, 0.14, 'sine', 0.04);
+  } else if (kind === 'creak') {
+    playTone(165, 0, 0.14, 'sawtooth', 0.022);
+    playTone(205, 0.1, 0.16, 'triangle', 0.03);
+  } else if (kind === 'pickup') {
+    playTone(587.33, 0, 0.1, 'sine', 0.07);
+    playTone(880.0, 0.07, 0.18, 'triangle', 0.08);
   } else if (kind === 'inspect') {
     playTone(440, 0, 0.12, 'triangle', 0.06);
     playTone(660, 0.06, 0.16, 'sine', 0.06);

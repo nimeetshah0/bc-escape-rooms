@@ -65,7 +65,7 @@ export function initRoomHub(hostEl, { onEnterRoom, onOpenParent } = {}) {
         el('h1', { className: 'hub-title', text: '🏰 Mystery Manor Escape' }),
         el('p', {
           className: 'hub-sub',
-          text: 'Walk in 3D, inspect custom Blender artifacts & solve BC Grade 2/3 clues to escape!',
+          text: 'Search sunlit 3D rooms, move rugs & paintings, collect tools, and solve hands-on BC Grade 2/3 puzzles!',
         }),
       ]),
       el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;' }, [g2Btn, g3Btn, parentBtn]),
@@ -77,7 +77,7 @@ export function initRoomHub(hostEl, { onEnterRoom, onOpenParent } = {}) {
       const hasTrophy = state.trophies.includes(room.trophyId);
 
       const meta = [
-        el('span', { className: 'meta-chip', text: `${room.artifacts.length} Clues` }),
+        el('span', { className: 'meta-chip', text: `${room.artifacts.length} Workbenches` }),
         el('span', { className: 'meta-chip is-gold', text: room.subjectLabel }),
       ];
       if (hasTrophy) {

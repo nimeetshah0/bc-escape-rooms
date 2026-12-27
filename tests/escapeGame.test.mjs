@@ -10,7 +10,13 @@ globalThis.localStorage = {
 };
 
 const { ESCAPE_ROOMS, getRoomById } = await import('../src/data/rooms.js');
-const { getRandomQuest, CURRICULUM_PILLARS } = await import('../src/data/curriculum.js');
+const {
+  generateRoomRun,
+  canMakeWeight,
+  tracePrismBeam,
+  evaluateSafeDials,
+  computeNextHint,
+} = await import('../src/data/puzzleGenerator.js');
 const {
   getState,
   setOption,
@@ -21,43 +27,103 @@ const {
   resetAll,
 } = await import('../src/state/gameState.js');
 
-test('all 4 escape rooms cover the hybrid BC Grade 2/3 curriculum cleanly', () => {
-  assert.equal(ESCAPE_ROOMS.length, 4);
-  const bakery = getRoomById('bakery');
-  const library = getRoomById('library');
-  const greenhouse = getRoomById('greenhouse');
-  const attic = getRoomById('attic');
+test('all 4 escape room DAGs are deadlock-free across Grades 2 & 3 and multiple seeds', () => {
+  for (const room of ESCAPE_ROOMS) {
+    for (const grade of [2, 3]) {
+      for (const seed of [101, 202, 303]) {
+        const run = generateRoomRun(room.id, grade, seed);
+        assert.ok(run.items[run.masterKeyId], `${room.id} missing masterKey`);
 
-  assert.equal(bakery.artifacts.length, 4);
-  assert.deepEqual([...new Set(bakery.artifacts.map((a) => a.subject))].sort(), ['adst', 'math']);
+        // Simulate collecting every reachable item until fixed point
+        const inv = new Set();
+        const solved = new Set();
+        const activated = new Set();
+        let progressed = true;
+        let guard = 0;
 
-  assert.equal(library.artifacts.length, 4);
-  assert.deepEqual([...new Set(library.artifacts.map((a) => a.subject))].sort(), ['word', 'world']);
+        while (progressed && guard++ < 40) {
+          progressed = false;
+          for (const p of run.props) {
+            if (activated.has(p.id)) continue;
+            if (p.type === 'cupboard' && p.requiresItemId && !inv.has(p.requiresItemId)) continue;
+            if (p.type === 'wallMap' && p.requiresItemId && !inv.has(p.requiresItemId)) continue;
+            activated.add(p.id);
+            if (p.revealsItemId && !inv.has(p.revealsItemId)) {
+              inv.add(p.revealsItemId);
+              progressed = true;
+            }
+            if (p.revealsItemIds) {
+              for (const iid of p.revealsItemIds) {
+                if (!inv.has(iid)) { inv.add(iid); progressed = true; }
+              }
+            }
+          }
+          for (const wb of Object.values(run.workbenches)) {
+            if (solved.has(wb.id)) continue;
+            if ((wb.requiresItemIds || []).every((id) => inv.has(id))) {
+              solved.add(wb.id);
+              if (wb.rewardItemId) inv.add(wb.rewardItemId);
+              progressed = true;
+            }
+          }
+        }
 
-  assert.equal(greenhouse.artifacts.length, 4);
-  assert.deepEqual([...new Set(greenhouse.artifacts.map((a) => a.subject))].sort(), ['artsPhe', 'science']);
-
-  assert.equal(attic.artifacts.length, 6);
-  const allPillars = CURRICULUM_PILLARS.map((p) => p.id).sort();
-  assert.deepEqual(attic.artifacts.map((a) => a.subject).sort(), allPillars);
+        assert.ok(
+          inv.has(run.masterKeyId),
+          `${room.id} g${grade} s${seed} cannot reach ${run.masterKeyId}; got [${[...inv].join(',')}]`
+        );
+        const finalHint = computeNextHint(run, { inventory: [...inv], solvedIds: solved, activatedProps: activated });
+        assert.equal(finalHint.targetId, '__escape_door__');
+      }
+    }
+  }
 });
 
-test('all room artifact positions stay safely inside room walls', () => {
+test('all room props and artifacts stay safely inside room bounds', () => {
   for (const room of ESCAPE_ROOMS) {
     for (const art of room.artifacts) {
       assert.ok(Math.abs(art.x) < room.width / 2 - 1.0, `${art.id} too close to side wall`);
       assert.ok(Math.abs(art.z) < room.depth / 2 - 1.0, `${art.id} too close to front/back wall`);
     }
+    const anchors = room.propAnchors || {};
+    for (const [pid, a] of Object.entries(anchors)) {
+      assert.ok(Math.abs(a.x) <= room.width / 2 + 0.05, `${pid} out of X bounds`);
+      assert.ok(Math.abs(a.z) <= room.depth / 2 + 0.05, `${pid} out of Z bounds`);
+    }
   }
 });
 
-test('curriculum generates valid Grade 2 & Grade 3 clues for all 6 subjects', () => {
-  for (const grade of [2, 3]) {
-    for (const p of CURRICULUM_PILLARS) {
-      const q = getRandomQuest(p.id, grade, null, {}, []);
-      assert.ok(q && typeof q.prompt === 'string' && q.prompt.length > 5);
-      assert.ok(Array.isArray(q.options) && q.options.length >= 2);
-      assert.ok(q.options.includes(q.answer), `${p.id} grade ${grade} answer missing from options`);
+test('every tactile workbench puzzle (scale, coins, prism beam, combo safe) is mathematically solvable', () => {
+  for (const room of ESCAPE_ROOMS) {
+    for (const grade of [2, 3]) {
+      const run = generateRoomRun(room.id, grade, 777);
+      for (const wb of Object.values(run.workbenches)) {
+        if (wb.type === 'balanceScale') {
+          assert.ok(canMakeWeight(wb.weights, wb.targetG), `${wb.id} target ${wb.targetG} unreachable`);
+        } else if (wb.type === 'coinRegister') {
+          assert.ok(wb.targetCents > 0 && wb.targetCents % 5 === 0, `${wb.id} invalid cents ${wb.targetCents}`);
+        } else if (wb.type === 'prismBeam') {
+          const bad = tracePrismBeam(wb, {}, []);
+          assert.equal(bad.matchedTarget, false, `${wb.id} should not start solved`);
+          const angles = {};
+          wb.mirrors.forEach((m) => { angles[m.id] = m.solutionAngle; });
+          const filters = wb.filterSlots.map((f, i) => ({ x: f.x, y: f.y, color: wb.targetNeeds[i] }));
+          const good = tracePrismBeam(wb, angles, filters);
+          assert.equal(good.hitSensor, true, `${wb.id} beam must hit sensor`);
+          assert.equal(good.matchedTarget, true, `${wb.id} beam must match ${wb.targetColor}`);
+        } else if (wb.type === 'comboSafe') {
+          assert.equal(evaluateSafeDials(wb, wb.target), true);
+          assert.equal(evaluateSafeDials(wb, [0, 0, 0]), false || (wb.target[0] === 0 && wb.target[1] === 0 && wb.target[2] === 0));
+          // Verify each safe dial digit matches an environmental prop clue in the room!
+          const slotMap = new Map();
+          run.props.forEach((p) => {
+            if (p.clue && typeof p.clue.safeSlot === 'number') slotMap.set(p.clue.safeSlot, p.clue.safeDigit);
+          });
+          wb.target.forEach((digit, slotIdx) => {
+            assert.equal(slotMap.get(slotIdx), digit, `${wb.id} slot ${slotIdx} mismatch with room clue`);
+          });
+        }
+      }
     }
   }
 });
@@ -68,9 +134,9 @@ test('gameState tracks clues, trophies, daily attic completion, and narrationMut
   assert.equal(getState().narrationMuted, true);
   assert.equal(getState().muted, false);
 
-  recordClueSolved({ subject: 'math', topicId: 'math_add_sub', prompt: 'What is 5+5?' });
-  recordClueSolved({ subject: 'math', topicId: 'math_add_sub', prompt: 'What is 6+6?' });
-  const r3 = recordClueSolved({ subject: 'math', topicId: 'math_add_sub', prompt: 'What is 7+7?' });
+  recordClueSolved({ subject: 'math', topicId: 'bakery_balanceScale', prompt: 'scale1' });
+  recordClueSolved({ subject: 'math', topicId: 'bakery_balanceScale', prompt: 'scale2' });
+  const r3 = recordClueSolved({ subject: 'math', topicId: 'bakery_balanceScale', prompt: 'scale3' });
   assert.equal(r3.mastered, true);
   assert.equal(getState().stats.math, 3);
   assert.equal(getState().totalSolved, 3);

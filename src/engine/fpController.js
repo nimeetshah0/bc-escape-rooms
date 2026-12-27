@@ -3,14 +3,14 @@
    Zero Pointer Lock (works natively on iPadOS Safari + Desktop!):
    - Left thumbstick OR WASD / Arrow keys to walk
    - Drag anywhere on canvas to look around
-   - Tap/click glowing Blender artifacts (or Escape Door) to inspect
-   - Smooth inspect-camera zoom right up to the artifact while solving
+   - Tap/click glowing artifacts, movable props, or loose items
+   - Smooth inspect-camera zoom right up to the object while interacting
    ===================================================================== */
 
 import * as THREE from 'three';
 
 const EYE_HEIGHT = 1.48;
-const WALK_SPEED = 3.6;
+const WALK_SPEED = 3.7;
 const PLAYER_RADIUS = 0.42;
 
 export function createFpController({ camera, domElement, onInteract } = {}) {
@@ -24,7 +24,6 @@ export function createFpController({ camera, domElement, onInteract } = {}) {
 
   const inspectCamPos = new THREE.Vector3();
   const inspectLookAt = new THREE.Vector3();
-  const returnCamPos = new THREE.Vector3();
   let returnYaw = 0;
   let returnPitch = 0;
   let curLookAt = new THREE.Vector3();
@@ -38,8 +37,6 @@ export function createFpController({ camera, domElement, onInteract } = {}) {
   const pointerNdc = new THREE.Vector2();
 
   let dragPointerId = null;
-  let dragStartX = 0;
-  let dragStartY = 0;
   let lastDragX = 0;
   let lastDragY = 0;
   let dragMovedDist = 0;
@@ -95,8 +92,8 @@ export function createFpController({ camera, domElement, onInteract } = {}) {
     if (!inputEnabled || inspectMode) return;
     if (dragPointerId !== null) return;
     dragPointerId = e.pointerId;
-    dragStartX = lastDragX = e.clientX;
-    dragStartY = lastDragY = e.clientY;
+    lastDragX = e.clientX;
+    lastDragY = e.clientY;
     dragMovedDist = 0;
   }
 
@@ -156,22 +153,22 @@ export function createFpController({ camera, domElement, onInteract } = {}) {
 
   function enterInspect(target) {
     if (!target?.position) return;
-    returnCamPos.copy(camera.position);
     returnYaw = yaw;
     returnPitch = pitch;
     inspectMode = true;
     const tp = target.lookTarget || target.position;
-    // Place camera nicely in front & slightly left of artifact so right-side clue card never covers it!
     const dir = new THREE.Vector3(pos.x - tp.x, 0, pos.z - tp.z);
     if (dir.lengthSq() < 0.01) dir.set(0, 0, 1);
     dir.normalize();
     const right = new THREE.Vector3(-dir.z, 0, dir.x);
+    const dist = target.kind === 'prop' ? 2.15 : 1.95;
     inspectCamPos.set(
-      tp.x + dir.x * 1.9 + right.x * 0.42,
-      Math.max(1.38, tp.y + 0.34),
-      tp.z + dir.z * 1.9 + right.z * 0.42
+      Math.max(-bounds.halfW, Math.min(bounds.halfW, tp.x + dir.x * dist + right.x * 0.4)),
+      Math.max(1.15, Math.min(2.6, tp.y + 0.25)),
+      Math.max(-bounds.halfD, Math.min(bounds.halfD, tp.z + dir.z * dist + right.z * 0.4))
     );
-    inspectLookAt.set(tp.x + right.x * 0.32, tp.y, tp.z + right.z * 0.32);
+    inspectLookAt.set(tp.x + right.x * 0.34, tp.y, tp.z + right.z * 0.34);
+    curLookAt.copy(inspectLookAt);
   }
 
   function exitInspect() {
@@ -186,7 +183,9 @@ export function createFpController({ camera, domElement, onInteract } = {}) {
     const dx = target.position.x - pos.x;
     const dz = target.position.z - pos.z;
     yaw = Math.atan2(-dx, -dz);
-    pitch = -0.06;
+    const dy = target.position.y - pos.y;
+    const flatDist = Math.max(0.5, Math.hypot(dx, dz));
+    pitch = Math.max(-0.65, Math.min(0.45, Math.atan2(dy, flatDist)));
   }
 
   function findFocusTarget() {
@@ -198,10 +197,13 @@ export function createFpController({ camera, domElement, onInteract } = {}) {
       const dx = it.position.x - pos.x;
       const dz = it.position.z - pos.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > (it.radius || 2.4) + 1.2) continue;
+      const maxRange = (it.radius || 2.5) + 1.4;
+      if (dist > maxRange) continue;
       const dot = (dx * forward.x + dz * forward.z) / Math.max(0.01, dist);
-      if (dot < 0.25 && dist > 1.8) continue;
-      const score = dist - dot * 1.1;
+      if (dot < 0.3 && dist > 1.7) continue;
+      // Prioritize loose collectible items when right next to them!
+      const itemBonus = it.kind === 'item' ? -0.65 : 0;
+      const score = dist - dot * 1.15 + itemBonus;
       if (score < bestScore) {
         bestScore = score;
         best = it;
@@ -234,7 +236,6 @@ export function createFpController({ camera, domElement, onInteract } = {}) {
         const nz = iz / Math.max(1, mag);
         const sinY = Math.sin(yaw);
         const cosY = Math.cos(yaw);
-        // Forward = (-sinY, -cosY), Right = (cosY, -sinY)
         const moveX = (-sinY * -nz + cosY * nx) * WALK_SPEED * safeDt;
         const moveZ = (-cosY * -nz - sinY * nx) * WALK_SPEED * safeDt;
         const safe = resolveRoomCollisions(pos.x + moveX, pos.z + moveZ);
