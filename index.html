@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Mystery Manor Escape | BC Grade 2 &amp; 3 3D Escape Rooms</title>
+  <link rel="stylesheet" href="/src/styles/main.css" />
+</head>
+<body>
+  <div id="canvas-host" aria-label="Mystery Manor 3D Escape Room"></div>
+
+  <div id="hud-root" hidden></div>
+  <div id="reticle-root" hidden><div class="reticle-dot" id="reticle-dot"></div></div>
+  <div id="inspect-prompt-root" hidden></div>
+  <div id="touch-controls-root" hidden></div>
+  <div id="puzzle-inspector-root" hidden></div>
+  <div id="room-hub-root"></div>
+  <div id="victory-root" hidden></div>
+  <div id="webgl-recovery-root" hidden></div>
+  <div id="toast-stack" aria-live="polite" aria-atomic="false"></div>
+
+  <dialog id="parent-dialog" aria-labelledby="parent-dialog-title">
+    <div id="parent-dialog-body"></div>
+  </dialog>
+
+  <dialog id="confirm-reset-dialog" aria-labelledby="confirm-reset-dialog-title">
+    <div id="confirm-reset-dialog-body"></div>
+  </dialog>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

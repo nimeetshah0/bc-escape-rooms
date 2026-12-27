@@ -1,0 +1,110 @@
+/* =====================================================================
+   Mystery Manor Escape — Warm Web Audio Chimes & Narration Wrapper
+   Chimes check `muted` only; speech checks `muted || narrationMuted`
+   so FaceTime on another device stays crystal clear!
+   ===================================================================== */
+
+import { getState } from '../state/gameState.js';
+
+let _ctx = null;
+
+function ensureCtx() {
+  if (typeof window === 'undefined') return null;
+  if (!_ctx) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) _ctx = new AudioCtx();
+  }
+  if (_ctx && _ctx.state === 'suspended') {
+    _ctx.resume().catch(() => {});
+  }
+  return _ctx;
+}
+
+export function installAudioUnlock() {
+  if (typeof window === 'undefined') return;
+  const unlock = () => {
+    ensureCtx();
+  };
+  window.addEventListener('pointerdown', unlock, { passive: true, once: false });
+  window.addEventListener('keydown', unlock, { passive: true, once: false });
+}
+
+function playTone(freq, startOffset, duration, type = 'sine', gainVal = 0.08) {
+  const ctx = ensureCtx();
+  if (!ctx) return;
+  const now = ctx.currentTime + startOffset;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, now);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.02);
+}
+
+export function playSound(kind = 'tap') {
+  if (getState()?.muted) return;
+  if (kind === 'tap') {
+    playTone(580, 0, 0.07, 'sine', 0.05);
+  } else if (kind === 'inspect') {
+    playTone(440, 0, 0.12, 'triangle', 0.06);
+    playTone(660, 0.06, 0.16, 'sine', 0.06);
+  } else if (kind === 'retry') {
+    playTone(300, 0, 0.12, 'triangle', 0.06);
+    playTone(240, 0.09, 0.16, 'triangle', 0.05);
+  } else if (kind === 'unlock') {
+    playTone(523.25, 0, 0.16, 'sine', 0.08);
+    playTone(659.25, 0.09, 0.18, 'sine', 0.08);
+    playTone(783.99, 0.18, 0.28, 'triangle', 0.09);
+  } else if (kind === 'key') {
+    playTone(659.25, 0, 0.16, 'triangle', 0.09);
+    playTone(880.0, 0.1, 0.18, 'triangle', 0.09);
+    playTone(1046.5, 0.22, 0.36, 'sine', 0.1);
+  } else if (kind === 'doorOpen') {
+    playTone(392.0, 0, 0.22, 'triangle', 0.07);
+    playTone(523.25, 0.12, 0.28, 'sine', 0.08);
+    playTone(659.25, 0.26, 0.38, 'sine', 0.09);
+  } else if (kind === 'escape') {
+    [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => {
+      playTone(f, i * 0.09, 0.42, i % 2 === 0 ? 'sine' : 'triangle', 0.09);
+    });
+  }
+}
+
+export function stopSpeaking() {
+  try {
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function speakText(text, { onEnd } = {}) {
+  const s = getState();
+  if (s?.muted || s?.narrationMuted) {
+    onEnd?.();
+    return false;
+  }
+  if (typeof window === 'undefined' || !window.speechSynthesis || !text) {
+    onEnd?.();
+    return false;
+  }
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(String(text));
+    utter.rate = 0.96;
+    utter.pitch = 1.06;
+    if (onEnd) utter.onend = () => onEnd();
+    window.speechSynthesis.speak(utter);
+    return true;
+  } catch {
+    onEnd?.();
+    return false;
+  }
+}

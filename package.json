@@ -1,0 +1,19 @@
+{
+  "name": "bc-escape-rooms",
+  "version": "1.0.0",
+  "private": false,
+  "type": "module",
+  "description": "Mystery Manor Escape — 3D First-Person Cozy Escape Rooms powered by the BC Grade 2 & Grade 3 Curriculum",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "three": "^0.175.0"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}
