@@ -7,7 +7,40 @@
 
 import * as THREE from 'three';
 import { createSafePBRMaterial } from '../utils/device.js';
-import { loadGLB, createBoundPart } from '../assets/modelLoader.js';
+import { loadGLB, createBoundPart, stripBlenderSuffix } from '../assets/modelLoader.js';
+
+/**
+ * Hydrate a Blender glTF object preserving its parent node's Z-up -> Y-up
+ * rotation quaternion (so multi-material meshes never lie flat!), and ground
+ * its bounding box cleanly at y = 0.
+ */
+function hydrateGroundedPart(gltf, partName) {
+  if (!gltf?.scene) return null;
+  const part = createBoundPart(gltf, partName, null, { castShadow: false, receiveShadow: false });
+  if (!part) return null;
+
+  let sourceNode = null;
+  gltf.scene.traverse((obj) => {
+    if (sourceNode) return;
+    if (obj.name === partName || stripBlenderSuffix(obj.name) === partName) {
+      sourceNode = obj;
+    }
+  });
+
+  const wrap = new THREE.Group();
+  wrap.name = `Grounded_${partName}`;
+  if (sourceNode) {
+    part.quaternion.copy(sourceNode.quaternion);
+    part.scale.copy(sourceNode.scale);
+  }
+  wrap.add(part);
+  wrap.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(wrap);
+  if (Number.isFinite(box.min.y)) {
+    part.position.y -= box.min.y;
+  }
+  return wrap;
+}
 
 function makeWoodFloorTexture(colorA, colorB) {
   const c = document.createElement('canvas');
@@ -352,7 +385,7 @@ export function buildEscapeRoom(scene, roomDef) {
     // Hydrate artifact mesh asynchronously from its Blender GLB pack
     loadGLB(art.glbUrl).then((gltf) => {
       if (disposed || !gltf) return;
-      const part = createBoundPart(gltf, art.partName, null, { castShadow: false, receiveShadow: false });
+      const part = hydrateGroundedPart(gltf, art.partName);
       if (!part) return;
       artMount.remove(placeholder);
       artMount.add(part);
@@ -377,21 +410,21 @@ export function buildEscapeRoom(scene, roomDef) {
   // Hydrate shared Blender core props (EscapeDoor, PedestalTable, WarmLantern)
   loadGLB('./models/escape_core.glb').then((gltf) => {
     if (disposed || !gltf) return;
-    const doorPart = createBoundPart(gltf, 'EscapeDoor', null, { castShadow: false, receiveShadow: false });
+    const doorPart = hydrateGroundedPart(gltf, 'EscapeDoor');
     if (doorPart) {
       doorPivot.remove(doorFallback);
       doorPart.position.set(0.78, 0, 0);
       doorPivot.add(doorPart);
     }
     for (const rec of artifactEntries.values()) {
-      const tablePart = createBoundPart(gltf, 'PedestalTable', null, { castShadow: false, receiveShadow: false });
+      const tablePart = hydrateGroundedPart(gltf, 'PedestalTable');
       if (tablePart) {
         rec.holder.remove(rec.tableFallback);
         rec.holder.add(tablePart);
       }
     }
     for (const lg of lanternGroups) {
-      const lPart = createBoundPart(gltf, 'WarmLantern', null, { castShadow: false, receiveShadow: false });
+      const lPart = hydrateGroundedPart(gltf, 'WarmLantern');
       if (lPart) {
         lPart.scale.setScalar(1.05);
         lg.add(lPart);

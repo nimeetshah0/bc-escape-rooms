@@ -251,7 +251,7 @@ export const ESCAPE_ROOMS = [
         z: -1.6,
         rotY: 0.72,
         scale: 1.38,
-        yOffset: 0.30,
+        yOffset: 0.0,
       },
       {
         id: 'greenhouse_prism',
@@ -379,7 +379,7 @@ export const ESCAPE_ROOMS = [
         z: 3.1,
         rotY: 2.1,
         scale: 1.32,
-        yOffset: 0.30,
+        yOffset: 0.0,
       },
       {
         id: 'attic_world',
