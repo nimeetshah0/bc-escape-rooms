@@ -1,9 +1,11 @@
 /* =====================================================================
-   Mystery Manor Escape — Cozy Sunlit Room Hub Overlay
+   Mystery Manor Escape — Blue Prince Architectural Blueprint Hub
+   Deep cobalt blueprint table + serif estate typography + Draft CTA
    ===================================================================== */
 
 import { ESCAPE_ROOMS } from '../data/rooms.js';
 import { MANOR_STORY, getRoomStory } from '../data/stories.js';
+import { BLUEPRINT_META } from '../data/manorBlueprint.js';
 import { getState, setOption, getDailyAtticCompletedToday } from '../state/gameState.js';
 import { playSound } from '../audio/sound.js';
 
@@ -22,11 +24,12 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
-export function initRoomHub(hostEl, { onEnterRoom, onOpenParent } = {}) {
+export function initRoomHub(hostEl, { onEnterRoom, onOpenDrafting, onOpenParent } = {}) {
   function render() {
     if (!hostEl) return;
     hostEl.textContent = '';
     const state = getState();
+    const dayNum = state.dayNumber || 1;
     const dailyDone = getDailyAtticCompletedToday();
 
     const g2Btn = el('button', {
@@ -63,51 +66,61 @@ export function initRoomHub(hostEl, { onEnterRoom, onOpenParent } = {}) {
 
     const head = el('div', { className: 'hub-head' }, [
       el('div', {}, [
-        el('h1', { className: 'hub-title', text: `🏰 ${MANOR_STORY.title}` }),
-        el('p', {
-          className: 'hub-sub',
-          text: MANOR_STORY.subtitle,
-        }),
+        el('div', { className: 'bp-eyebrow', text: `MYSTERY MANOR ESTATE · DAY ${dayNum}` }),
+        el('h1', { className: 'hub-title', text: MANOR_STORY.title }),
+        el('p', { className: 'hub-sub', text: MANOR_STORY.subtitle }),
       ]),
       el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;' }, [g2Btn, g3Btn, parentBtn]),
     ]);
+
+    const draftBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-gold draft-hero-btn',
+      text: `✦ DRAFT TODAY'S MANOR (DAY ${dayNum}) →`,
+    });
+    draftBtn.addEventListener('click', () => {
+      playSound('draft');
+      hide();
+      onOpenDrafting?.();
+    });
 
     const grid = el('div', { className: 'room-grid' });
     for (const room of ESCAPE_ROOMS) {
       const rec = state.roomsCompleted?.[room.id] || { wins: 0, bestSec: null };
       const hasTrophy = state.trophies.includes(room.trophyId);
       const story = getRoomStory(room.id);
+      const metaBp = BLUEPRINT_META[room.id] || BLUEPRINT_META.bakery;
 
       const meta = [
-        el('span', { className: 'meta-chip is-gold', text: `${story.characterEmoji} ${story.chapterLabel} · ${story.characterName}` }),
-        el('span', { className: 'meta-chip', text: `${room.artifacts.length} Workbenches` }),
+        el('span', { className: 'bp-code-tag', style: `background:${metaBp.badgeBg};`, text: metaBp.code }),
+        el('span', { className: 'meta-chip', text: `${story.characterEmoji} ${story.characterName}` }),
         el('span', { className: 'meta-chip is-gold', text: room.subjectLabel }),
       ];
       if (hasTrophy) {
-        meta.push(el('span', { className: 'meta-chip is-gold', text: `🏆 Escaped ×${rec.wins}` }));
-      }
-      if (rec.bestSec !== null) {
-        meta.push(el('span', { className: 'meta-chip', text: `⏱ ${rec.bestSec}s` }));
+        meta.push(el('span', { className: 'meta-chip is-gold', text: `✓ ×${rec.wins}` }));
       }
       if (room.isDailyAllSix && dailyDone) {
-        meta.push(el('span', { className: 'meta-chip is-gold', text: '✅ Done Today!' }));
+        meta.push(el('span', { className: 'meta-chip is-gold', text: 'Sealed Today' }));
       }
 
       const playBtn = el('button', {
         type: 'button',
         className: `ui-btn ${room.isDailyAllSix ? 'ui-btn-gold' : 'ui-btn-primary'}`,
-        style: 'width:100%;margin-top:6px;',
-        text: `▶ Enter ${room.shortTitle}`,
+        style: 'width:100%;margin-top:4px;',
+        text: `ENTER ${metaBp.code} · ${room.shortTitle.toUpperCase()}`,
       });
       playBtn.addEventListener('click', () => {
-        playSound('inspect');
+        playSound('draft');
         hide();
         onEnterRoom?.(room.id);
       });
 
       grid.appendChild(
-        el('article', { className: `room-tile${room.isDailyAllSix ? ' is-daily' : ''}` }, [
-          el('div', { className: 'room-tile-title', text: `${room.emoji} ${room.title}` }),
+        el('article', {
+          className: `room-tile${room.isDailyAllSix ? ' is-daily' : ''}`,
+          style: `border-top:4px solid ${metaBp.colorHex};`,
+        }, [
+          el('div', { className: 'room-tile-title', text: `${room.title}` }),
           el('p', { className: 'room-tile-desc', text: room.description }),
           el('div', { className: 'room-meta' }, meta),
           playBtn,
@@ -115,14 +128,12 @@ export function initRoomHub(hostEl, { onEnterRoom, onOpenParent } = {}) {
       );
     }
 
-    const foot = el('div', {
-      style: 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:0.84rem;font-weight:800;color:var(--ink-muted);',
-    }, [
-      el('span', { text: `🏆 Trophies: ${state.trophies.length}/4 · ✨ Clues Solved: ${state.totalSolved}` }),
-      el('span', { text: 'Cozy, sunlit rooms · Zero spooky scares · iPad friendly!' }),
+    const foot = el('div', { className: 'hub-foot' }, [
+      el('span', { text: `SEALS COLLECTED: ${state.trophies.length}/4  ·  PUZZLES SOLVED: ${state.totalSolved}` }),
+      el('span', { text: 'BLUEPRINT EDITION · COZY & IPAD FRIENDLY' }),
     ]);
 
-    hostEl.appendChild(el('div', { className: 'hub-card' }, [head, grid, foot]));
+    hostEl.appendChild(el('div', { className: 'hub-card' }, [head, draftBtn, grid, foot]));
   }
 
   function show() {

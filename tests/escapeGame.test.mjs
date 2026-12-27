@@ -12,6 +12,14 @@ globalThis.localStorage = {
 const { ESCAPE_ROOMS, getRoomById } = await import('../src/data/rooms.js');
 const { MANOR_STORY, ROOM_STORIES, getRoomStory } = await import('../src/data/stories.js');
 const {
+  BLUEPRINT_META,
+  createDayFloorplan,
+  getDraftChoices,
+  draftRoomOnFloorplan,
+  markFloorplanRoomEscaped,
+  isRoom46Escaped,
+} = await import('../src/data/manorBlueprint.js');
+const {
   generateRoomRun,
   canMakeWeight,
   tracePrismBeam,
@@ -24,6 +32,7 @@ const {
   recordClueSolved,
   recordRoomEscaped,
   getDailyAtticCompletedToday,
+  advanceDay,
   normalizeState,
   resetAll,
 } = await import('../src/state/gameState.js');
@@ -164,4 +173,29 @@ test('every escape room has a complete character backstory, beats, and victory e
     assert.ok(s.characterName && s.characterEmoji && s.introTitle && s.introBody && s.goalSummary);
     assert.ok(s.victoryTitle && s.victoryBody && s.beats && s.beats.masterKey);
   }
+});
+
+test('Blue Prince manor blueprint drafting progresses cleanly from Entrance Hall to Room 46', () => {
+  resetAll();
+  const fp = createDayFloorplan(1);
+  assert.equal(fp.dayNumber, 1);
+  assert.equal(fp.slots.length, 4);
+
+  const c1 = getDraftChoices(fp);
+  assert.equal(c1.length, 3);
+  draftRoomOnFloorplan(fp, c1[0]);
+  markFloorplanRoomEscaped(fp, c1[0]);
+  assert.equal(fp.currentRoomId, c1[0]);
+
+  const c2 = getDraftChoices(fp);
+  assert.ok(c2.length === 3);
+  draftRoomOnFloorplan(fp, 'attic');
+  assert.equal(isRoom46Escaped(fp), false);
+  markFloorplanRoomEscaped(fp, 'attic');
+  assert.equal(isRoom46Escaped(fp), true);
+  assert.equal(BLUEPRINT_META.attic.code, 'RM-46');
+
+  const nextDay = advanceDay();
+  assert.equal(nextDay, 2);
+  assert.equal(getState().dayNumber, 2);
 });

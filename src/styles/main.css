@@ -1337,3 +1337,443 @@ dialog::backdrop {
 .shelf-tile { padding: 4px 6px; }
 .shelf-tile-main { padding: 3px 4px; }
 .shelf-arrow { width: 36px; height: 30px; }
+
+/* =====================================================================
+   Blue Prince Aesthetic Theme Override
+   Cobalt Blueprint Gridlines · Aged Estate Parchment · Brass Borders
+   Classic Estate Serif + Architectural Drafting Monospace
+   ===================================================================== */
+
+:root {
+  --bp-navy: #0e2142;
+  --bp-cobalt: #163366;
+  --bp-line: rgba(186, 214, 255, 0.16);
+  --parchment: #f6eedc;
+  --parchment-2: #ede2c6;
+  --brass: #b8893c;
+  --brass-bright: #d9a94e;
+  --ink-walnut: #231b14;
+  --font-serif: Georgia, "Baskerville", "Palatino Linotype", "Book Antiqua", serif;
+  --font-mono: "SF Mono", "Menlo", "Courier New", ui-monospace, monospace;
+  --surface: rgba(246, 238, 220, 0.94);
+  --surface-strong: rgba(249, 243, 230, 0.98);
+  --border: rgba(184, 137, 60, 0.58);
+  --ink: #231b14;
+  --ink-muted: #5b4c3d;
+}
+
+/* Blueprint Hub & Drafting Backgrounds */
+#room-hub-root,
+#drafting-root,
+#victory-root {
+  background:
+    linear-gradient(var(--bp-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bp-line) 1px, transparent 1px),
+    radial-gradient(circle at top, #1d3f7a 0%, #0d1f3f 72%);
+  background-size: 28px 28px, 28px 28px, 100% 100%;
+}
+
+#drafting-root {
+  position: fixed;
+  inset: 0;
+  z-index: 44;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+#drafting-root[hidden] { display: none; }
+
+/* Estate Serif & Architectural Borders */
+.hub-card,
+.victory-card,
+.story-card,
+.inspector-card,
+.drafting-shell {
+  border-radius: 10px;
+  border: 2.5px solid var(--brass);
+  box-shadow: 0 24px 60px rgba(7, 15, 32, 0.52), inset 0 0 0 3px rgba(184, 137, 60, 0.22);
+}
+
+.hub-card {
+  background: var(--parchment);
+  color: var(--ink-walnut);
+}
+
+.hub-title,
+.draft-title,
+.story-title {
+  font-family: var(--font-serif);
+  color: #162d54;
+  letter-spacing: -0.01em;
+}
+
+.hub-sub {
+  font-family: var(--font-serif);
+  color: #4f4134;
+}
+
+.bp-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #9a6c22;
+  margin-bottom: 2px;
+}
+
+.bp-code-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 4px;
+  color: #fef3c7;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+/* Dignified Midnight-Cobalt & Burnished Brass Controls */
+.ui-btn {
+  border-radius: 6px;
+  border: 1.5px solid var(--brass);
+  background: var(--parchment);
+  color: var(--ink-walnut);
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 0.8rem;
+  letter-spacing: 0.03em;
+  box-shadow: 0 4px 12px rgba(7, 15, 32, 0.22);
+}
+
+.ui-btn-primary {
+  background: linear-gradient(180deg, #1d3f7a, #122852);
+  color: #f8f1df;
+  border-color: var(--brass-bright);
+}
+
+.ui-btn-gold {
+  background: linear-gradient(180deg, #c6923c, #966620);
+  color: #fffdf7;
+  border-color: #fde68a;
+}
+
+.draft-hero-btn {
+  width: 100%;
+  min-height: 48px;
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+}
+
+.hud-pill {
+  border-radius: 6px;
+  background: rgba(14, 33, 66, 0.92);
+  color: #f6eedc;
+  border: 1.5px solid var(--brass);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.05em;
+}
+
+.hud-pill.is-ready {
+  background: linear-gradient(180deg, #9a6c22, #714b12);
+  color: #fef9c3;
+  border-color: #fde68a;
+}
+
+.inspect-cta {
+  border-radius: 6px;
+  background: rgba(14, 33, 66, 0.94);
+  color: #fef3c7;
+  border: 2px solid var(--brass-bright);
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  letter-spacing: 0.08em;
+  min-height: 46px;
+}
+
+.inventory-bar {
+  border-radius: 8px;
+  background: rgba(14, 33, 66, 0.92);
+  border: 1.5px solid var(--brass);
+}
+
+.inv-empty {
+  color: rgba(246, 238, 220, 0.82);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+}
+
+.holding-chip {
+  border-radius: 6px;
+  background: #163366;
+  border: 1.5px solid #fde68a;
+  color: #fef3c7;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+}
+
+.toast {
+  border-radius: 6px;
+  background: rgba(14, 33, 66, 0.95);
+  color: #f6eedc;
+  border: 1.5px solid var(--brass-bright);
+  font-family: var(--font-serif);
+  font-size: 0.9rem;
+}
+
+.room-tile {
+  border-radius: 8px;
+  background: #fbf6ea;
+  border: 1.5px solid rgba(184, 137, 60, 0.55);
+}
+
+.room-tile-title {
+  font-family: var(--font-serif);
+  color: #162d54;
+}
+
+.hub-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #5b4c3d;
+}
+
+/* Wax-Sealed Estate Letter (Story Intro) */
+#story-intro-root {
+  background: radial-gradient(circle at top, rgba(22, 51, 102, 0.72), rgba(9, 19, 38, 0.86));
+}
+
+.story-card {
+  background: var(--parchment);
+}
+
+.story-char-name {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  color: #7c4a12;
+}
+
+.story-body {
+  font-family: var(--font-serif);
+  font-size: 0.98rem;
+  color: #2c231b;
+}
+
+.story-goal {
+  border-radius: 6px;
+  background: #efe5cc;
+  border: 1.5px solid var(--brass);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+
+/* Drafting Table & Manor Floorplan Grid */
+.drafting-shell {
+  width: min(940px, 100%);
+  padding: 20px;
+  background: var(--parchment);
+  display: grid;
+  gap: 14px;
+}
+
+.draft-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.draft-title {
+  margin: 0;
+  font-size: 1.45rem;
+}
+
+.draft-body {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 720px) {
+  .draft-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.bp-map-col {
+  padding: 12px;
+  border-radius: 8px;
+  background:
+    linear-gradient(rgba(186, 214, 255, 0.14) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(186, 214, 255, 0.14) 1px, transparent 1px),
+    #0f2752;
+  background-size: 18px 18px, 18px 18px, 100% 100%;
+  border: 2px solid var(--brass);
+  color: #f6eedc;
+  display: grid;
+  gap: 8px;
+}
+
+.bp-map-title {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #fde68a;
+  text-align: center;
+}
+
+.bp-map-sub {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: rgba(226, 238, 255, 0.75);
+  text-align: center;
+  letter-spacing: 0.08em;
+}
+
+.bp-grid-stack {
+  display: grid;
+  gap: 6px;
+}
+
+.bp-cell {
+  padding: 8px 10px;
+  border-radius: 5px;
+  border: 1.5px dashed rgba(186, 214, 255, 0.45);
+  background: rgba(15, 39, 82, 0.7);
+  color: #e2eeff;
+  display: grid;
+  gap: 2px;
+  text-align: center;
+  font-family: var(--font-mono);
+}
+
+button.bp-cell { cursor: pointer; }
+
+.bp-cell.is-drafted {
+  border-style: solid;
+  background: rgba(30, 58, 138, 0.85);
+}
+
+.bp-cell.is-current {
+  box-shadow: 0 0 0 2px #fde047;
+}
+
+.bp-cell.is-apex {
+  border-color: #fde047;
+}
+
+.bp-cell.is-entrance {
+  border-style: solid;
+  border-color: var(--brass-bright);
+  background: #231b14;
+}
+
+.bp-cell-code { font-size: 0.66rem; color: #fde68a; font-weight: 800; letter-spacing: 0.1em; }
+.bp-cell-name { font-family: var(--font-serif); font-size: 0.86rem; font-weight: 700; }
+.bp-cell-flag { font-size: 0.62rem; color: #6ee7b7; font-weight: 800; }
+
+.bp-cards-col {
+  display: grid;
+  gap: 12px;
+}
+
+.bp-cards-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+}
+
+.bp-card {
+  padding: 12px;
+  border-radius: 8px;
+  background: #fbf6ea;
+  border: 2px solid var(--bp-accent, var(--brass));
+  box-shadow: 0 8px 20px rgba(7, 15, 32, 0.14);
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink-walnut);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.bp-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(7, 15, 32, 0.22);
+}
+
+.bp-card.is-current {
+  box-shadow: 0 0 0 3px #d9a94e;
+}
+
+.bp-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bp-rank-tag {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: #5b4c3d;
+  letter-spacing: 0.06em;
+}
+
+.bp-svg-wrap {
+  border-radius: 5px;
+  background:
+    linear-gradient(rgba(186, 214, 255, 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(186, 214, 255, 0.16) 1px, transparent 1px),
+    #0f2752;
+  background-size: 16px 16px, 16px 16px, 100% 100%;
+  border: 1.5px solid #1e3a8a;
+  padding: 4px;
+}
+
+.bp-svg { width: 100%; height: auto; display: block; }
+
+.bp-card-title { font-family: var(--font-serif); font-size: 1.02rem; font-weight: 900; color: #162d54; }
+.bp-card-char { font-size: 0.78rem; font-weight: 800; color: #4f4134; }
+.bp-card-sub { font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700; color: #7c4a12; }
+
+.bp-card-cta {
+  margin-top: 4px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #163366;
+  color: #fef3c7;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-align: center;
+  letter-spacing: 0.08em;
+}
+
+.draft-tip {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #efe5cc;
+  border: 1.5px solid var(--brass);
+  font-family: var(--font-serif);
+  font-size: 0.86rem;
+  color: #4f4134;
+}

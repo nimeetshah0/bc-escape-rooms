@@ -18,6 +18,7 @@ export function getLocalDateKey(now = new Date()) {
 export function createDefaultState() {
   return {
     gradeMode: 2,
+    dayNumber: 1,
     muted: false,
     narrationMuted: false,
     roomsCompleted: {
@@ -47,6 +48,7 @@ export function normalizeState(parsed) {
   if (!parsed || typeof parsed !== 'object') return def;
 
   const gradeMode = Number(parsed.gradeMode) === 3 ? 3 : 2;
+  const dayNumber = Math.max(1, Math.round(Number(parsed.dayNumber) || 1));
   const roomsCompleted = { ...def.roomsCompleted };
   for (const rid of ROOM_IDS) {
     const raw = parsed.roomsCompleted?.[rid];
@@ -84,6 +86,7 @@ export function normalizeState(parsed) {
 
   return {
     gradeMode,
+    dayNumber,
     muted: Boolean(parsed.muted),
     narrationMuted: Boolean(parsed.narrationMuted),
     roomsCompleted,
@@ -157,6 +160,12 @@ export function setOption(key, val) {
   }
   notify(`option:${key}`);
   return true;
+}
+
+export function advanceDay() {
+  _state.dayNumber = Math.max(1, Math.round(Number(_state.dayNumber) || 1)) + 1;
+  notify('day-advanced');
+  return _state.dayNumber;
 }
 
 export function getSeenPrompts() {

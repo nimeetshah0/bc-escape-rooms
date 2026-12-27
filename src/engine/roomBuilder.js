@@ -48,6 +48,63 @@ function createSoftSteamTexture() {
   return tex;
 }
 
+function createCheckeredMarbleTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const sq = 32;
+  for (let y = 0; y < 128; y += sq) {
+    for (let x = 0; x < 256; x += sq) {
+      const dark = ((x / sq) + (y / sq)) % 2 === 0;
+      ctx.fillStyle = dark ? '#1a2335' : '#f2ead7';
+      ctx.fillRect(x, y, sq, sq);
+    }
+  }
+  ctx.strokeStyle = '#b8893c';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, 250, 122);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createWallBlueprintTexture(roomCode = 'W-01', title = 'MYSTERY MANOR') {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 360;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0f2752';
+  ctx.fillRect(0, 0, 512, 360);
+  // Crisp white drafting grid
+  ctx.strokeStyle = 'rgba(186, 214, 255, 0.22)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= 512; x += 32) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 360); ctx.stroke();
+  }
+  for (let y = 0; y <= 360; y += 32) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+  }
+  // White architectural floorplan lines
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(24, 24, 464, 312);
+  ctx.strokeRect(112, 84, 288, 196);
+  ctx.beginPath(); ctx.moveTo(256, 84); ctx.lineTo(256, 280); ctx.stroke();
+  ctx.beginPath(); ctx.arc(256, 182, 44, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#fef08a';
+  ctx.font = 'bold 28px "SF Mono", Menlo, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(`BLUEPRINT ${roomCode}`, 42, 62);
+  ctx.font = 'bold 20px Georgia, serif';
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.textAlign = 'right';
+  ctx.fillText(String(title).toUpperCase(), 470, 318);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function hydrateGroundedPart(gltf, partName) {
   if (!gltf?.scene) return null;
   const part = createBoundPart(gltf, partName, null, { castShadow: true, receiveShadow: true });
@@ -350,6 +407,20 @@ export function buildEscapeRoom(scene, roomDef, roomRun, { onShadowsDirty } = {}
   const trackMat = (m) => { ownedMats.push(m); return m; };
   const trackTex = (t) => { ownedTexs.push(t); return t; };
 
+  // Signature Blue Prince hand-inked architectural edge material (single shared material!)
+  const inkLineMat = trackMat(new THREE.LineBasicMaterial({
+    color: 0x181f2e,
+    transparent: true,
+    opacity: 0.42,
+  }));
+  function addInkEdges(mesh, thresholdDeg = 28) {
+    if (!mesh?.geometry) return;
+    const eg = trackGeo(new THREE.EdgesGeometry(mesh.geometry, thresholdDeg));
+    const lines = new THREE.LineSegments(eg, inkLineMat);
+    lines.raycast = () => {};
+    mesh.add(lines);
+  }
+
   let disposed = false;
 
   // --- Shared Contact AO Shadow Decal ---
@@ -454,8 +525,41 @@ export function buildEscapeRoom(scene, roomDef, roomRun, { onShadowsDirty } = {}
     beam.position.set(0, H - 0.12, bz);
     beam.castShadow = true;
     beam.receiveShadow = true;
+    addInkEdges(beam);
     root.add(beam);
   }
+
+  // Classic Blue Prince checkered marble entryway threshold before Escape Door
+  const marbleTex = trackTex(createCheckeredMarbleTexture());
+  const marbleMat = trackMat(createSafePBRMaterial(THREE, {
+    map: marbleTex,
+    roughness: 0.34,
+    metalness: 0.08,
+    envMapIntensity: 1.05,
+  }));
+  const threshold = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(2.3, 1.15)), marbleMat);
+  threshold.rotation.x = -Math.PI / 2;
+  threshold.position.set(roomDef.doorPos.x, 0.014, roomDef.doorPos.z + 0.72);
+  threshold.receiveShadow = true;
+  root.add(threshold);
+
+  // Framed cobalt-blue Architectural Blueprint wall plate on East wall
+  const bpTex = trackTex(createWallBlueprintTexture(
+    roomDef.id === 'bakery' ? 'W-01' : roomDef.id === 'library' ? 'B-02' : roomDef.id === 'greenhouse' ? 'G-03' : 'RM-46',
+    roomDef.shortTitle
+  ));
+  const bpGroup = new THREE.Group();
+  bpGroup.position.set(halfW - 0.12, 2.35, 2.2);
+  bpGroup.rotation.y = -Math.PI / 2;
+  const bpFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.48, 1.06, 0.08)), trimMat);
+  addInkEdges(bpFrame);
+  const bpArt = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(1.32, 0.92)),
+    trackMat(new THREE.MeshBasicMaterial({ map: bpTex }))
+  );
+  bpArt.position.z = 0.046;
+  bpGroup.add(bpFrame, bpArt);
+  root.add(bpGroup);
 
   // --- Recessed Sunlit Windows + Exterior Vista + Volumetric God-Rays + Floor Patches ---
   const vistaTex = trackTex(createExteriorVistaTexture(THREE, roomDef.id));
@@ -548,14 +652,19 @@ export function buildEscapeRoom(scene, roomDef, roomRun, { onShadowsDirty } = {}
   doorSlab.position.set(0.76, 1.26, 0);
   doorSlab.castShadow = true;
   doorSlab.receiveShadow = true;
+  addInkEdges(doorSlab);
   const panelTopL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.52, 0.88, 0.04)), doorPanelMat);
   panelTopL.position.set(0.42, 1.82, 0.07);
+  addInkEdges(panelTopL);
   const panelTopR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.52, 0.88, 0.04)), doorPanelMat);
   panelTopR.position.set(1.1, 1.82, 0.07);
+  addInkEdges(panelTopR);
   const panelBotL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.52, 0.92, 0.04)), doorPanelMat);
   panelBotL.position.set(0.42, 0.68, 0.07);
+  addInkEdges(panelBotL);
   const panelBotR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.52, 0.92, 0.04)), doorPanelMat);
   panelBotR.position.set(1.1, 0.68, 0.07);
+  addInkEdges(panelBotR);
   const doorPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.09, 0.28, 0.03)), brassMat);
   doorPlate.position.set(1.28, 1.18, 0.075);
   const doorKnob = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.055, 14, 12)), brassMat);
@@ -863,6 +972,7 @@ export function buildEscapeRoom(scene, roomDef, roomRun, { onShadowsDirty } = {}
       const frame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.56, 1.12, 0.08)), trimMat);
       frame.castShadow = true;
       frame.receiveShadow = true;
+      addInkEdges(frame);
       const artTex = trackTex(makePaintingArtTexture(pal.accentCss));
       const canvas = new THREE.Mesh(
         trackGeo(new THREE.PlaneGeometry(1.36, 0.92)),
@@ -1062,6 +1172,7 @@ export function buildEscapeRoom(scene, roomDef, roomRun, { onShadowsDirty } = {}
       box.position.y = 0.41;
       box.castShadow = true;
       box.receiveShadow = true;
+      addInkEdges(box);
       const bandTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.88, 0.1, 0.88)), trimMat);
       bandTop.position.y = 0.74;
       bandTop.castShadow = true;
@@ -1126,6 +1237,7 @@ export function buildEscapeRoom(scene, roomDef, roomRun, { onShadowsDirty } = {}
       const top = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.46, 0.12, 0.68)), trimMat);
       top.position.set(0, 1.9, 0);
       top.castShadow = true;
+      addInkEdges(top);
       const shelf = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.24, 0.08, 0.56)), trimMat);
       shelf.position.set(0, 1.05, 0);
       shelf.receiveShadow = true;
@@ -1138,6 +1250,7 @@ export function buildEscapeRoom(scene, roomDef, roomRun, { onShadowsDirty } = {}
       panelL.position.x = 0.29;
       panelL.castShadow = true;
       panelL.receiveShadow = true;
+      addInkEdges(panelL);
       const knobL = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.04, 10, 8)), brassMat);
       knobL.position.set(0.5, 0, 0.06);
       doorL.add(panelL, knobL);
@@ -1148,6 +1261,7 @@ export function buildEscapeRoom(scene, roomDef, roomRun, { onShadowsDirty } = {}
       panelR.position.x = -0.29;
       panelR.castShadow = true;
       panelR.receiveShadow = true;
+      addInkEdges(panelR);
       const knobR = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.04, 10, 8)), brassMat);
       knobR.position.set(-0.5, 0, 0.06);
       doorR.add(panelR, knobR);

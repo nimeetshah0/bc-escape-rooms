@@ -143,11 +143,20 @@ export function createFirstPersonHands(THREE, camera, scene) {
   camera.add(root);
 
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6b89c, roughness: 0.62, metalness: 0.02 });
-  const cuffMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.85 });
-  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.82 });
+  const cuffMat = new THREE.MeshStandardMaterial({ color: 0xf4ead4, roughness: 0.85 });
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x162d54, roughness: 0.78 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a24c, metalness: 0.85, roughness: 0.24 });
 
   const leftHand = buildHandRig(THREE, false, skinMat, cuffMat, sleeveMat);
   const rightHand = buildHandRig(THREE, true, skinMat, cuffMat, sleeveMat);
+
+  // Antique brass cufflinks on each linen cuff
+  for (const [rig, side] of [[leftHand, -1], [rightHand, 1]]) {
+    const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.014, 10), brassMat);
+    btn.rotation.z = Math.PI / 2;
+    btn.position.set(side * 0.056, -0.012, 0.055);
+    rig.root.add(btn);
+  }
 
   const restL = { x: -0.23, y: -0.21, z: -0.44, rx: 0.32, ry: 0.28, rz: -0.18 };
   const restR = { x: 0.23, y: -0.21, z: -0.44, rx: 0.32, ry: -0.28, rz: 0.18 };
@@ -320,6 +329,7 @@ export function createFirstPersonHands(THREE, camera, scene) {
     skinMat.dispose();
     cuffMat.dispose();
     sleeveMat.dispose();
+    brassMat.dispose();
   }
 
   return {

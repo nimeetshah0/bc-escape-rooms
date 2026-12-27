@@ -32,7 +32,7 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
   renderer.setSize(width, height);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.06;
 
   // Enable real-time shadows on ALL devices (with dirty-flag caching on old iPads!)
   renderer.shadowMap.enabled = true;
@@ -43,11 +43,11 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
   }
   hostEl?.appendChild(renderer.domElement);
 
-  // Warm sunlit lighting rig (non-scary golden-hour realism!)
-  const hemiLight = new THREE.HemisphereLight(0xfff7e6, 0x9b6b43, 0.95);
+  // Blue Prince warm-sun vs. cool Prussian-blue shadow contrast!
+  const hemiLight = new THREE.HemisphereLight(0xfff3d8, 0x2c426b, 0.92);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff0c8, 2.25);
+  const sunLight = new THREE.DirectionalLight(0xffe8b0, 2.35);
   sunLight.position.set(-5.6, 6.6, 2.8);
   sunLight.castShadow = true;
   const shadowSize = device.lowPowerTier ? 1024 : 2048;
@@ -63,8 +63,8 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
   sunLight.shadow.normalBias = 0.035;
   scene.add(sunLight);
 
-  // Soft warm window bounce fill (opposite wall)
-  const bounceLight = new THREE.DirectionalLight(0xffe7c2, 0.45);
+  // Cool slate-blue opposite bounce to deepen painterly shadow separation
+  const bounceLight = new THREE.DirectionalLight(0x8fa8d4, 0.38);
   bounceLight.position.set(5.2, 3.2, -3.5);
   scene.add(bounceLight);
 

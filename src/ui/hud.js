@@ -1,9 +1,10 @@
 /* =====================================================================
-   Mystery Manor Escape — Clean HUD, Physical Inventory Hotbar & Journal
-   - Compact top bar (<= 10% height) with Clue Journal & Context Hint
-   - Bottom Inventory Hotbar holds real found items (tap to equip!)
+   Mystery Manor Escape — Blue Prince Architectural HUD & Satchel Bar
+   Minimal cobalt-and-brass plaques: DAY N · WING CODE · FLOORPLAN ·
+   JOURNAL (N) · HINT · VOICE · SOUND · GROWN-UPS
    ===================================================================== */
 
+import { BLUEPRINT_META } from '../data/manorBlueprint.js';
 import { getState } from '../state/gameState.js';
 import { playSound } from '../audio/sound.js';
 
@@ -35,7 +36,6 @@ export function initHud(hostEl, callbacks = {}) {
   function showToast(text) {
     const stack = document.getElementById('toast-stack');
     if (!stack || !text) return;
-    // Keep at most 2 concise toasts so HUD stays clean
     while (stack.children.length >= 2) {
       stack.firstElementChild?.remove();
     }
@@ -51,26 +51,33 @@ export function initHud(hostEl, callbacks = {}) {
     const total = activeRoom.artifacts.length;
     const solvedCount = rt.solvedIds?.size || 0;
     const hasMasterKey = roomRun ? rt.inventory.includes(roomRun.masterKeyId) : false;
+    const meta = BLUEPRINT_META[activeRoom.id] || { code: 'RM' };
 
     hostEl.textContent = '';
 
-    const roomsBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: '🏠 Rooms' });
+    const roomsBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: '⌂ Estate' });
     roomsBtn.addEventListener('click', () => {
       playSound('tap');
       callbacks.onOpenHub?.();
     });
 
+    const floorplanBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: '🗺 Blueprint' });
+    floorplanBtn.addEventListener('click', () => {
+      playSound('tap');
+      callbacks.onOpenFloorplan?.();
+    });
+
     const progressPill = el('span', {
       className: `hud-pill${hasMasterKey ? ' is-ready' : ''}`,
       text: hasMasterKey
-        ? `${activeRoom.keyEmoji} Key Ready!`
-        : `${activeRoom.emoji} ${solvedCount}/${total}`,
+        ? `DAY ${state.dayNumber || 1} · ${meta.code} · KEY READY`
+        : `DAY ${state.dayNumber || 1} · ${meta.code} · ${solvedCount}/${total}`,
     });
 
     const journalBtn = el('button', {
       type: 'button',
       className: 'ui-btn ui-btn-sm',
-      text: `📓 Clues (${rt.discoveredClues.length})`,
+      text: `Journal (${rt.discoveredClues.length})`,
     });
     journalBtn.addEventListener('click', () => {
       playSound('tap');
@@ -80,8 +87,8 @@ export function initHud(hostEl, callbacks = {}) {
     const hintBtn = el('button', {
       type: 'button',
       className: 'ui-btn ui-btn-sm',
-      title: 'Point to the next helpful object or tool',
-      text: hasMasterKey ? '🚪 Door' : '💡 Hint',
+      title: 'Point toward the next clue or item',
+      text: hasMasterKey ? 'Door →' : 'Hint',
     });
     hintBtn.addEventListener('click', () => {
       playSound('tap');
@@ -93,8 +100,7 @@ export function initHud(hostEl, callbacks = {}) {
       type: 'button',
       className: 'ui-btn ui-btn-sm',
       'aria-pressed': String(!voiceMuted),
-      title: 'Mute read-aloud voice while keeping sound effects on (great for FaceTime!)',
-      text: voiceMuted ? '🔇 Voice' : '🗣️ Voice',
+      text: voiceMuted ? 'Voice Off' : 'Voice',
     });
     voiceBtn.addEventListener('click', () => {
       callbacks.onToggleNarration?.();
@@ -106,7 +112,7 @@ export function initHud(hostEl, callbacks = {}) {
       className: 'ui-btn ui-btn-sm',
       'aria-pressed': String(!state.muted),
       'aria-label': state.muted ? 'Unmute sound effects' : 'Mute sound effects',
-      text: state.muted ? '🔇' : '🔊',
+      text: state.muted ? 'Muted' : '🔊',
     });
     soundBtn.addEventListener('click', () => {
       callbacks.onToggleSound?.();
@@ -121,17 +127,16 @@ export function initHud(hostEl, callbacks = {}) {
     });
 
     const topRow = el('div', { className: 'hud-row' }, [
-      el('div', { className: 'hud-group' }, [roomsBtn, progressPill]),
+      el('div', { className: 'hud-group' }, [roomsBtn, floorplanBtn, progressPill]),
       el('div', { className: 'hud-group' }, [journalBtn, hintBtn, voiceBtn, soundBtn, parentBtn]),
     ]);
 
-    // Bottom interactive inventory bar
     const invItems = rt.inventory || [];
     const selectedId = rt.selectedItemId;
     const invSlots = [];
 
     if (invItems.length === 0) {
-      invSlots.push(el('span', { className: 'inv-empty', text: '🎒 Empty Pocket — search the room!' }));
+      invSlots.push(el('span', { className: 'inv-empty', text: 'SATCHEL EMPTY — INSPECT THE ROOM' }));
     } else {
       invItems.forEach((itemId) => {
         const spec = roomRun?.items?.[itemId] || { emoji: '📦', name: itemId };
@@ -153,12 +158,12 @@ export function initHud(hostEl, callbacks = {}) {
       });
     }
 
-    const invBar = el('div', { className: 'inventory-bar', 'aria-label': 'Collected items pocket' }, invSlots);
+    const invBar = el('div', { className: 'inventory-bar', 'aria-label': 'Collected items satchel' }, invSlots);
 
     const holdingChip = selectedId && roomRun?.items?.[selectedId]
       ? el('div', {
           className: 'holding-chip',
-          text: `✋ Holding ${roomRun.items[selectedId].emoji} ${roomRun.items[selectedId].name} — tap where to use it!`,
+          text: `HOLDING: ${roomRun.items[selectedId].emoji} ${roomRun.items[selectedId].name.toUpperCase()}`,
         })
       : null;
 

@@ -6,6 +6,13 @@
 import * as THREE from 'three';
 import { ESCAPE_ROOMS, getRoomById } from './data/rooms.js';
 import { getRoomStory } from './data/stories.js';
+import {
+  createDayFloorplan,
+  getDraftChoices,
+  draftRoomOnFloorplan,
+  markFloorplanRoomEscaped,
+  isRoom46Escaped,
+} from './data/manorBlueprint.js';
 import { generateRoomRun, computeNextHint } from './data/puzzleGenerator.js';
 import * as gameState from './state/gameState.js';
 import { playSound, stopSpeaking, installAudioUnlock } from './audio/sound.js';
@@ -15,6 +22,7 @@ import { createFpController } from './engine/fpController.js';
 import { createFirstPersonHands } from './engine/firstPersonHands.js';
 import { initRoomHub } from './ui/roomHub.js';
 import { initStoryIntro } from './ui/storyIntro.js';
+import { initDraftingOverlay } from './ui/draftingOverlay.js';
 import { initHud } from './ui/hud.js';
 import { initTouchControls } from './ui/touchControls.js';
 import { initPuzzleInspector } from './ui/puzzleInspector.js';
@@ -30,6 +38,7 @@ function bootstrap() {
   const touchControlsRoot = document.getElementById('touch-controls-root');
   const inspectorRoot = document.getElementById('puzzle-inspector-root');
   const storyIntroRoot = document.getElementById('story-intro-root');
+  const draftingRoot = document.getElementById('drafting-root');
   const hubRoot = document.getElementById('room-hub-root');
   const victoryRoot = document.getElementById('victory-root');
   const recoveryRoot = document.getElementById('webgl-recovery-root');
@@ -101,7 +110,9 @@ function bootstrap() {
   let escaping = false;
   let lastPromptId = '';
 
+  let floorplan = createDayFloorplan(gameState.getState().dayNumber || 1);
   let hub;
+  let drafting;
   let storyIntro;
   let hud;
   let touch;
@@ -197,6 +208,7 @@ function bootstrap() {
     const blocked =
       !currentRoomDef ||
       !hubRoot.hidden ||
+      drafting?.isOpen() ||
       storyIntro?.isOpen() ||
       !victoryRoot.hidden ||
       inspector?.isOpen() ||
@@ -231,29 +243,29 @@ function bootstrap() {
     btn.className = 'ui-btn inspect-cta';
     if (target.kind === 'door') {
       btn.textContent = hasKey
-        ? `🗝️ Unlock Door with ${currentRoomDef.keyName}!`
-        : `🚪 Door Locked — Find the ${currentRoomDef.keyName}`;
+        ? `[ UNLOCK ]  ${currentRoomDef.keyName.toUpperCase()}`
+        : `[ LOCKED ]  ${currentRoomDef.keyName.toUpperCase()}`;
     } else if (target.kind === 'item') {
-      btn.textContent = `✋ Pick up ${target.spec.emoji} ${target.spec.title}`;
+      btn.textContent = `[ TAKE ]  ${target.spec.title.toUpperCase()}`;
     } else if (target.kind === 'prop') {
       const p = target.propSpec;
       if (p.type === 'painting' && activatedProps.has(p.id)) {
-        btn.textContent = `🔍 Read Mural Behind Painting`;
+        btn.textContent = `[ READ ]  BEHIND PAINTING`;
       } else if (p.type === 'crate' && activatedProps.has(p.id)) {
-        btn.textContent = `🔍 Read Floor Tile #${p.floorNumber}`;
+        btn.textContent = `[ READ ]  FLOOR TILE #${p.floorNumber}`;
       } else if (p.type === 'wallMap' && revealedMaps.has(p.id)) {
-        btn.textContent = `🔍 Read Secret Map Trail`;
+        btn.textContent = `[ READ ]  SECRET MAP TRAIL`;
       } else if (p.type === 'cupboard' && activatedProps.has(p.id)) {
-        btn.textContent = `🗄️ ${p.label} (Open)`;
+        btn.textContent = `[ OPEN ]  ${p.label.toUpperCase()}`;
       } else if (p.type === 'rug' && activatedProps.has(p.id)) {
-        btn.textContent = `🧶 ${p.label} (Lifted)`;
+        btn.textContent = `[ LIFTED ]  ${p.label.toUpperCase()}`;
       } else {
-        btn.textContent = `${p.emoji} ${p.actionLabel}`;
+        btn.textContent = `[ ${p.type === 'rug' ? 'LIFT' : p.type === 'crate' ? 'PUSH' : p.type === 'painting' ? 'SLIDE' : 'INSPECT'} ]  ${p.label.toUpperCase()}`;
       }
     } else if (solvedIds.has(target.id)) {
-      btn.textContent = `✅ ${target.spec.title} (Solved!)`;
+      btn.textContent = `[ SOLVED ]  ${target.spec.title.toUpperCase()}`;
     } else {
-      btn.textContent = `${target.spec.emoji} ${target.spec.actionLabel || target.spec.title}`;
+      btn.textContent = `[ USE ]  ${target.spec.title.toUpperCase()}`;
     }
     btn.addEventListener('click', () => handleInteract(target));
     inspectPromptRoot.appendChild(btn);
@@ -414,6 +426,7 @@ function bootstrap() {
     sceneManager.spawnBurst({ x: dp.x, y: 1.8, z: dp.z + 0.5 }, 0x38bdf8, 20);
 
     const timeSec = Math.max(1, Math.round(((performance.now() - roomStartMs) / 1000) * 10) / 10);
+    markFloorplanRoomEscaped(floorplan, currentRoomDef.id);
     const res = gameState.recordRoomEscaped(currentRoomDef.id, {
       timeSec,
       trophyId: currentRoomDef.trophyId,
@@ -451,16 +464,21 @@ function bootstrap() {
     sub.style.cssText = 'margin:0;color:var(--ink-muted);font-weight:800;font-size:0.88rem;';
     sub.textContent = `Time: ${timeSec}s${res?.isNewBest ? ' (NEW BEST!)' : ''} · ${currentRoomDef.trophyLabel} earned!`;
 
-    const nextIdx = (ESCAPE_ROOMS.findIndex((r) => r.id === currentRoomDef.id) + 1) % ESCAPE_ROOMS.length;
-    const nextRoom = ESCAPE_ROOMS[nextIdx];
-
+    const finished46 = isRoom46Escaped(floorplan);
     const nextBtn = document.createElement('button');
     nextBtn.type = 'button';
     nextBtn.className = 'ui-btn ui-btn-gold';
-    nextBtn.textContent = `▶ Next: ${nextRoom.emoji} ${nextRoom.shortTitle}`;
+    nextBtn.textContent = finished46
+      ? `🌅 Begin Day ${floorplan.dayNumber + 1}`
+      : '🗺 Draft Next Wing Blueprint →';
     nextBtn.addEventListener('click', () => {
       victoryRoot.hidden = true;
-      enterRoom(nextRoom.id);
+      if (finished46) {
+        const nextDay = gameState.advanceDay();
+        floorplan = createDayFloorplan(nextDay);
+      }
+      drafting?.openDrafting(floorplan, getDraftChoices(floorplan));
+      updateControlsActive();
     });
 
     const replayBtn = document.createElement('button');
@@ -501,6 +519,7 @@ function bootstrap() {
 
     currentRoomDef = getRoomById(roomId);
     currentStory = getRoomStory(currentRoomDef.id);
+    draftRoomOnFloorplan(floorplan, currentRoomDef.id);
     const s = gameState.getState();
     currentRun = generateRoomRun(currentRoomDef.id, s.gradeMode, seed);
     solvedIds = new Set();
@@ -541,6 +560,7 @@ function bootstrap() {
     stopSpeaking();
     escaping = false;
     inspector?.close();
+    drafting?.close();
     storyIntro?.hide();
     hud?.clearToasts();
     controller.exitInspect();
@@ -569,13 +589,37 @@ function bootstrap() {
     },
   });
 
+  drafting = initDraftingOverlay(draftingRoot, {
+    onDraftRoom(roomId) {
+      enterRoom(roomId);
+    },
+    onNewDay() {
+      const nextDay = gameState.advanceDay();
+      floorplan = createDayFloorplan(nextDay);
+      drafting.openDrafting(floorplan, getDraftChoices(floorplan));
+      updateControlsActive();
+    },
+    onClose() {
+      if (!currentRoomDef) hub?.show();
+      updateControlsActive();
+    },
+  });
+
   hub = initRoomHub(hubRoot, {
     onEnterRoom: (id) => enterRoom(id),
+    onOpenDrafting() {
+      drafting.openDrafting(floorplan, getDraftChoices(floorplan));
+      updateControlsActive();
+    },
     onOpenParent: () => parent.open(),
   });
 
   hud = initHud(hudRoot, {
     onOpenHub: openHub,
+    onOpenFloorplan() {
+      drafting.openFloorplan(floorplan);
+      updateControlsActive();
+    },
     onGuideNext: guideToNextClue,
     onOpenJournal: openJournal,
     onSelectItem(itemId) {
@@ -693,7 +737,7 @@ function bootstrap() {
     const ctrl = controller.update(dt);
     hands.update(dt, elapsed, ctrl);
     currentRoomObj?.update(dt, elapsed);
-    if (hubRoot.hidden && !storyIntro?.isOpen() && victoryRoot.hidden && !inspector.isOpen() && !escaping) {
+    if (hubRoot.hidden && !drafting?.isOpen() && !storyIntro?.isOpen() && victoryRoot.hidden && !inspector.isOpen() && !escaping) {
       renderInspectPrompt(ctrl.focusTarget);
     }
     sceneManager.renderFrame(dt, elapsed);
@@ -710,6 +754,16 @@ function bootstrap() {
       storyIntro?.hide();
       updateControlsActive();
     },
+    openDrafting() {
+      hub?.hide();
+      drafting?.openDrafting(floorplan, getDraftChoices(floorplan));
+      updateControlsActive();
+    },
+    openFloorplan() {
+      drafting?.openFloorplan(floorplan);
+      updateControlsActive();
+    },
+    getFloorplan: () => floorplan,
     openHub,
     getCurrentRoom: () => currentRoomDef,
     getStory: () => currentStory,

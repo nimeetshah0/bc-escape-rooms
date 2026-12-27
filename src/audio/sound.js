@@ -98,6 +98,12 @@ export function playSound(kind = 'tap') {
     playTone(880, 0, 0.06, 'square', 0.022);
     playTone(1120, 0.14, 0.08, 'triangle', 0.032);
     playTone(540, 0.28, 0.12, 'triangle', 0.04);
+  } else if (kind === 'draft') {
+    // Crisp paper blueprint stamp + warm felt-piano royal-blue chord
+    playTone(261.63, 0, 0.35, 'sine', 0.07);
+    playTone(329.63, 0.05, 0.38, 'sine', 0.06);
+    playTone(392.0, 0.1, 0.44, 'triangle', 0.055);
+    playTone(523.25, 0.15, 0.55, 'sine', 0.05);
   }
 }
 
