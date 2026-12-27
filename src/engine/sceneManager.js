@@ -1,20 +1,21 @@
 /* =====================================================================
-   Mystery Manor Escape — Hyperrealistic Sunlit WebGL2 Scene Manager
+   Mystery Manor Escape — Comic Book Cel-Shaded WebGL2 Scene Manager
    - Spatially matched studio IBL reflections (PMREM + CubeTexture fallback)
    - Real-time shadows on ALL devices (1024 PCF on old iPad, 2048 PCFSoft on desktop)
    - Smart dirty-flag shadow caching on lowPowerTier (0ms shadow cost when idle!)
-   - Warm organic lantern flicker, drifting golden dust motes & sparkle bursts
+   - Clean graphic-novel lighting (no floating untextured square dust sprites)
    ===================================================================== */
 
 import * as THREE from 'three';
-import { getDeviceProfile, createSafePBRMaterial } from '../utils/device.js';
+import { getDeviceProfile } from '../utils/device.js';
 import { createSunlitEnvironment } from './envLighting.js';
+import { createToonGradientMap } from './pbrTextures.js';
 
 export function createSceneManager(hostEl, { onContextLost, onContextRestored } = {}) {
   const device = getDeviceProfile();
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xfff1d6);
-  scene.fog = new THREE.FogExp2(0xfff1d6, 0.016);
+  scene.fog = new THREE.FogExp2(0xfff1d6, 0.012);
 
   const width = hostEl?.clientWidth || window.innerWidth || 1024;
   const height = hostEl?.clientHeight || window.innerHeight || 768;
@@ -32,7 +33,7 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
   renderer.setSize(width, height);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 1.02;
 
   // Enable real-time shadows on ALL devices (with dirty-flag caching on old iPads!)
   renderer.shadowMap.enabled = true;
@@ -43,11 +44,11 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
   }
   hostEl?.appendChild(renderer.domElement);
 
-  // Blue Prince warm-sun vs. cool Prussian-blue shadow contrast!
-  const hemiLight = new THREE.HemisphereLight(0xfff3d8, 0x2c426b, 0.92);
+  // Graphic-novel warm-sun vs. cool Prussian-blue shadow contrast!
+  const hemiLight = new THREE.HemisphereLight(0xfff7e6, 0x2c426b, 0.96);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xffe8b0, 2.35);
+  const sunLight = new THREE.DirectionalLight(0xffe8b0, 2.25);
   sunLight.position.set(-5.6, 6.6, 2.8);
   sunLight.castShadow = true;
   const shadowSize = device.lowPowerTier ? 1024 : 2048;
@@ -63,42 +64,20 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
   sunLight.shadow.normalBias = 0.035;
   scene.add(sunLight);
 
-  // Cool slate-blue opposite bounce to deepen painterly shadow separation
-  const bounceLight = new THREE.DirectionalLight(0x8fa8d4, 0.38);
+  // Cool slate-blue opposite bounce for clean cel-shaded step separation
+  const bounceLight = new THREE.DirectionalLight(0x8fa8d4, 0.42);
   bounceLight.position.set(5.2, 3.2, -3.5);
   scene.add(bounceLight);
 
   // Warm organic lantern point light (gentle flame flicker in renderFrame)
-  const fillLight = new THREE.PointLight(0xffd08a, 1.45, 16, 1.4);
+  const fillLight = new THREE.PointLight(0xffd08a, 1.35, 16, 1.4);
   fillLight.position.set(0, 3.35, 0.2);
   scene.add(fillLight);
 
-  // Drifting golden sunlit dust motes
-  const moteCount = device.lowPowerTier ? 38 : 74;
-  const motePositions = new Float32Array(moteCount * 3);
-  const moteSpeeds = new Float32Array(moteCount);
-  for (let i = 0; i < moteCount; i++) {
-    motePositions[i * 3] = (Math.random() - 0.5) * 9.6;
-    motePositions[i * 3 + 1] = 0.35 + Math.random() * 3.5;
-    motePositions[i * 3 + 2] = (Math.random() - 0.5) * 9.6;
-    moteSpeeds[i] = 0.04 + Math.random() * 0.08;
-  }
-  const moteGeo = new THREE.BufferGeometry();
-  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
-  const moteMat = new THREE.PointsMaterial({
-    color: 0xffe99a,
-    size: device.lowPowerTier ? 0.065 : 0.075,
-    transparent: true,
-    opacity: 0.72,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const dustMotes = new THREE.Points(moteGeo, moteMat);
-  scene.add(dustMotes);
-
-  // Reusable Sparkle Burst Pool
+  // Reusable Comic Sparkle Burst Pool (cel-shaded octahedrons with crisp ink feel)
+  const burstToonGrad = createToonGradientMap(THREE);
   const particles = [];
-  const burstGeo = new THREE.OctahedronGeometry(0.065, 0);
+  const burstGeo = new THREE.OctahedronGeometry(0.075, 0);
 
   function spawnBurst(origin, colorHex = 0xfde047, count = 16) {
     const ox = origin?.x ?? 0;
@@ -106,11 +85,11 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
     const oz = origin?.z ?? 0;
     const actualCount = device.lowPowerTier ? Math.max(8, Math.round(count * 0.65)) : count;
     for (let i = 0; i < actualCount; i++) {
-      const mat = createSafePBRMaterial(THREE, {
+      const mat = new THREE.MeshToonMaterial({
         color: colorHex,
         emissive: colorHex,
-        emissiveIntensity: 0.9,
-        roughness: 0.2,
+        emissiveIntensity: 0.65,
+        gradientMap: burstToonGrad,
         transparent: true,
         opacity: 1,
       });
@@ -183,18 +162,7 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
     const safeDt = Math.min(Math.max(Number(dt) || 0.016, 0.001), 0.05);
 
     // Subtle organic lantern glow pulse
-    fillLight.intensity = 1.45 * (1.0 + Math.sin(elapsed * 5.2) * 0.045 + Math.sin(elapsed * 8.7) * 0.025);
-
-    // Gently float sunlit dust motes upward & sway
-    const attr = moteGeo.getAttribute('position');
-    for (let i = 0; i < moteCount; i++) {
-      let y = attr.getY(i) + moteSpeeds[i] * safeDt;
-      if (y > 4.0) y = 0.3;
-      attr.setY(i, y);
-    }
-    attr.needsUpdate = true;
-    dustMotes.rotation.y = elapsed * 0.022;
-    moteMat.opacity = 0.62 + Math.sin(elapsed * 1.4) * 0.1;
+    fillLight.intensity = 1.35 * (1.0 + Math.sin(elapsed * 5.2) * 0.04 + Math.sin(elapsed * 8.7) * 0.02);
 
     // Update burst particles
     for (let i = particles.length - 1; i >= 0; i--) {

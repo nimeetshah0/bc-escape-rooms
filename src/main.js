@@ -193,6 +193,7 @@ function bootstrap() {
         }
         hands.triggerAction('unlockKey');
         playSound('keyTurn');
+        hud?.showComicPop('CLICK!', 'sky');
         unlockDoor(dayState, target.dir);
         hud?.render();
         // Immediately proceed to drafting or entering!
@@ -216,6 +217,7 @@ function bootstrap() {
       if (info.status === 'open' || info.status === 'room46_ready') {
         hands.triggerAction('openDoor');
         playSound('doorOpen');
+        hud?.showComicPop('CREAK!', 'gold');
         moveThroughDoor(dayState, target.dir);
         loadCurrentRoom3D(OPPOSITE[target.dir]);
         return;
@@ -229,6 +231,7 @@ function bootstrap() {
         currentRoomObj?.removePickupMesh(target.pickupId);
         sceneManager.spawnBurst(target.position, 0xfde047, 14);
         playSound(got.kind === 'room46Key' ? 'key' : 'pickup');
+        hud?.showComicPop('SNATCH!', 'gold');
         hud?.showToast(`${got.emoji} Collected ${got.label}!`);
         hud?.render();
         if (got.kind === 'room46Key') {
@@ -266,6 +269,7 @@ function bootstrap() {
       }
       hands.triggerAction('grab');
       playSound('doorOpen');
+      hud?.showComicPop('KA-CHUNK!', 'rose');
       pullAntechamberLever(dayState, target.leverId);
       currentRoomObj?.markLeverPulled();
       hud?.showToast(target.leverId === 'south'
@@ -452,6 +456,7 @@ function bootstrap() {
       const entered = draftAndEnterRoom(dayState, dir, templateId);
       if (entered) {
         loadCurrentRoom3D(OPPOSITE[dir]);
+        hud?.showComicPop('DRAFTED!', 'sky');
         if (templateId === 'bedroom') hud?.showToast('🛏️ Rested in the Sunlit Bedroom (+8 Steps!).');
       }
       updateControlsActive();
@@ -495,6 +500,7 @@ function bootstrap() {
         prompt: `${wb.title}:${cur?.seed}`,
       });
       sceneManager.spawnBurst({ x: 0, y: 1.4, z: 0 }, 0xfde047, 22);
+      hud?.showComicPop('SOLVED!', 'gold');
       controller.exitInspect();
       hud?.render();
       if (rewardMsg) hud?.showToast(rewardMsg);

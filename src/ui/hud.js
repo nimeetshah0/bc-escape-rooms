@@ -41,6 +41,20 @@ export function initHud(hostEl, callbacks = {}) {
     window.setTimeout(() => t.remove(), 3600);
   }
 
+  function showComicPop(word, tone = 'gold') {
+    if (!word) return;
+    let layer = document.getElementById('comic-pop-layer');
+    if (!layer) {
+      layer = el('div', { id: 'comic-pop-layer', 'aria-hidden': 'true' });
+      document.body.appendChild(layer);
+    }
+    const pop = el('div', { className: `comic-sfx-pop is-${tone}`, text: word });
+    const tilt = Math.round((Math.random() - 0.5) * 16);
+    pop.style.setProperty('--pop-tilt', `${tilt}deg`);
+    layer.appendChild(pop);
+    window.setTimeout(() => pop.remove(), 950);
+  }
+
   function render() {
     if (!hostEl) return;
     const state = getState();
@@ -55,11 +69,11 @@ export function initHud(hostEl, callbacks = {}) {
     estateBtn.addEventListener('click', () => { playSound('tap'); callbacks.onOpenHub?.(); });
 
     const resStrip = el('div', { className: 'hud-pill res-strip' }, [
-      el('span', { className: 'res-chip is-day', text: `D${ds.dayNumber}` }),
-      el('span', { className: `res-chip${ds.steps <= 8 ? ' is-low' : ''}`, text: `👣${ds.steps}` }),
-      el('span', { className: 'res-chip', text: `🔑${ds.keys}` }),
-      el('span', { className: 'res-chip', text: `💎${ds.gems}` }),
-      el('span', { className: 'res-chip', text: `🪙${ds.coins}¢` }),
+      el('span', { className: 'res-chip is-day', text: `DAY ${ds.dayNumber}` }),
+      el('span', { className: `res-chip is-steps${ds.steps <= 8 ? ' is-low' : ''}`, text: `STEPS ${ds.steps}` }),
+      el('span', { className: 'res-chip', text: `🔑 ${ds.keys}` }),
+      el('span', { className: 'res-chip', text: `💎 ${ds.gems}` }),
+      el('span', { className: 'res-chip', text: `🪙 ${ds.coins}¢` }),
     ]);
 
     const mapBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: '🗺 MAP' });
@@ -111,5 +125,5 @@ export function initHud(hostEl, callbacks = {}) {
     if (hostEl) hostEl.hidden = true;
   }
 
-  return { bind, render, hide, showToast, clearToasts };
+  return { bind, render, hide, showToast, clearToasts, showComicPop };
 }

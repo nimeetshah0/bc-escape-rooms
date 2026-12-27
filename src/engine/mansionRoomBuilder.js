@@ -21,6 +21,7 @@ import {
   createContactShadowTexture,
   createSunbeamRayTexture,
   createExteriorVistaTexture,
+  createToonGradientMap,
 } from './pbrTextures.js';
 import { DIRS, OPPOSITE, getNeighborCoord } from '../data/mansionEngine.js';
 
@@ -37,17 +38,41 @@ const GLB_FOR_ROOM = {
   gallery: { url: './models/greenhouse_artifacts.glb', part: 'RainbowChimeRack', scale: 1.45 },
 };
 
-function hydrateGroundedPart(gltf, partName) {
+function hydrateGroundedPart(gltf, partName, toonGrad, inkHullMat) {
   if (!gltf?.scene) return null;
   const part = createBoundPart(gltf, partName, null, { castShadow: true, receiveShadow: true });
   if (!part) return null;
+  const outlineTargets = [];
   part.traverse((c) => {
     if (!c.isMesh) return;
     c.castShadow = true;
     c.receiveShadow = true;
-    const ms = Array.isArray(c.material) ? c.material : [c.material];
-    ms.forEach((m) => { if (m && 'envMapIntensity' in m) m.envMapIntensity = 1.18; });
+    const oldMat = Array.isArray(c.material) ? c.material[0] : c.material;
+    const toonParams = {
+      color: oldMat?.color ? oldMat.color.clone() : new THREE.Color(0xffffff),
+      gradientMap: toonGrad,
+    };
+    if (oldMat?.map) toonParams.map = oldMat.map;
+    if (oldMat?.emissive && oldMat?.emissiveIntensity > 0) {
+      toonParams.emissive = oldMat.emissive.clone();
+      toonParams.emissiveIntensity = Math.min(0.6, oldMat.emissiveIntensity);
+    }
+    c.material = new THREE.MeshToonMaterial(toonParams);
+    c.geometry?.computeBoundingBox?.();
+    const bb = c.geometry?.boundingBox;
+    if (bb) {
+      const sz = new THREE.Vector3();
+      bb.getSize(sz);
+      const minDim = Math.min(sz.x, sz.y, sz.z);
+      if (minDim > 0.03) outlineTargets.push(c);
+    }
   });
+  for (const c of outlineTargets) {
+    const hull = new THREE.Mesh(c.geometry, inkHullMat);
+    hull.scale.setScalar(1.045);
+    hull.raycast = () => {};
+    c.add(hull);
+  }
   let src = null;
   gltf.scene.traverse((obj) => {
     if (src) return;
@@ -91,17 +116,21 @@ function makeDoorPlaqueTex(topText, subText, bgHex = '#0f2752', accentHex = '#fd
   const ctx = c.getContext('2d');
   ctx.fillStyle = bgHex;
   ctx.fillRect(0, 0, 512, 140);
-  ctx.strokeStyle = '#d4a24c';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(6, 6, 500, 128);
+  // Crisp comic double-ink border
+  ctx.strokeStyle = '#11131a';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, 502, 130);
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(14, 14, 484, 112);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = accentHex;
   ctx.font = 'bold 34px "SF Mono", Menlo, monospace';
-  ctx.fillText(topText, 256, 52, 470);
-  ctx.fillStyle = '#f6eedc';
+  ctx.fillText(topText, 256, 52, 460);
+  ctx.fillStyle = '#fffdf7';
   ctx.font = 'bold 28px Georgia, serif';
-  ctx.fillText(subText, 256, 100, 470);
+  ctx.fillText(subText, 256, 98, 460);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -136,39 +165,48 @@ function makeBlueprintWallTex(code, title) {
   return t;
 }
 
-function makePickupMesh(kind, trackGeo, trackMat) {
+function makePickupMesh(kind, trackGeo, trackMat, toonGrad, addComicOutline) {
   const g = new THREE.Group();
-  const goldMat = trackMat(createSafePBRMaterial(THREE, { color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.35, metalness: 0.85, roughness: 0.2 }));
-  const gemMat = trackMat(createSafePBRMaterial(THREE, { color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.55, metalness: 0.3, roughness: 0.16 }));
+  const goldMat = trackMat(new THREE.MeshToonMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.25, gradientMap: toonGrad }));
+  const gemMat = trackMat(new THREE.MeshToonMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.42, gradientMap: toonGrad }));
   if (kind === 'key' || kind === 'room46Key') {
     const scale = kind === 'room46Key' ? 1.45 : 1.0;
     const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.1, 0.026, 8, 16)), goldMat);
     ring.position.y = 0.1;
+    addComicOutline(ring, 1.08);
     const shaft = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.036, 0.24, 0.036)), goldMat);
     shaft.position.y = -0.08;
+    addComicOutline(shaft, 1.08);
     const tooth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.085, 0.04, 0.036)), goldMat);
     tooth.position.set(0.045, -0.16, 0);
+    addComicOutline(tooth, 1.08);
     g.add(ring, shaft, tooth);
     g.scale.setScalar(scale);
   } else if (kind === 'gem') {
-    g.add(new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.15, 0)), gemMat));
+    const gem = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.15, 0)), gemMat);
+    addComicOutline(gem, 1.09);
+    g.add(gem);
   } else if (kind === 'coins') {
     for (let i = 0; i < 3; i++) {
       const c = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.028, 14)), goldMat);
       c.position.set((i - 1) * 0.06, i * 0.025, 0);
+      addComicOutline(c, 1.09);
       g.add(c);
     }
   } else if (kind === 'steps') {
-    const apple = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.12, 12, 10)), trackMat(createSafePBRMaterial(THREE, { color: 0xdc2626, roughness: 0.38 })));
-    const stem = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 0.08, 6)), trackMat(createSafePBRMaterial(THREE, { color: 0x5c3418 })));
+    const apple = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.12, 12, 10)), trackMat(new THREE.MeshToonMaterial({ color: 0xef4444, gradientMap: toonGrad })));
+    addComicOutline(apple, 1.07);
+    const stem = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 0.08, 6)), trackMat(new THREE.MeshToonMaterial({ color: 0x5c3418, gradientMap: toonGrad })));
     stem.position.y = 0.13;
     g.add(apple, stem);
   } else {
     const rim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.11, 0.022, 8, 16)), goldMat);
+    addComicOutline(rim, 1.08);
     const lens = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.095, 16)), gemMat);
-    const handle = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.19, 8)), trackMat(createSafePBRMaterial(THREE, { color: 0x5c3418 })));
+    const handle = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.19, 8)), trackMat(new THREE.MeshToonMaterial({ color: 0x5c3418, gradientMap: toonGrad })));
     handle.position.set(0.12, -0.12, 0);
     handle.rotation.z = Math.PI / 4;
+    addComicOutline(handle, 1.08);
     g.add(rim, lens, handle);
   }
   return g;
@@ -194,13 +232,22 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
   const trackMat = (m) => { ownedMats.push(m); return m; };
   const trackTex = (t) => { ownedTexs.push(t); return t; };
 
-  const inkMat = trackMat(new THREE.LineBasicMaterial({ color: 0x161d2e, transparent: true, opacity: 0.42 }));
+  const toonGrad = trackTex(createToonGradientMap(THREE));
+  const inkMat = trackMat(new THREE.LineBasicMaterial({ color: 0x11131a, transparent: true, opacity: 0.92 }));
+  const inkHullMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x11131a, side: THREE.BackSide }));
   function addInk(mesh, deg = 28) {
     if (!mesh?.geometry) return;
     const eg = trackGeo(new THREE.EdgesGeometry(mesh.geometry, deg));
     const lines = new THREE.LineSegments(eg, inkMat);
     lines.raycast = () => {};
     mesh.add(lines);
+  }
+  function addComicOutline(mesh, scale = 1.06) {
+    if (!mesh?.geometry) return;
+    const hull = new THREE.Mesh(mesh.geometry, inkHullMat);
+    hull.scale.setScalar(scale);
+    hull.raycast = () => {};
+    mesh.add(hull);
   }
 
   const contactTex = trackTex(createContactShadowTexture(THREE));
@@ -217,10 +264,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
   // --- Floor & Woven Center Rug ---
   const woodPBR = createHardwoodPBR(THREE, pal.floorA, pal.floorB);
   trackTex(woodPBR.map); trackTex(woodPBR.bumpMap); trackTex(woodPBR.roughnessMap);
-  const floorMat = trackMat(createSafePBRMaterial(THREE, {
-    map: woodPBR.map, bumpMap: woodPBR.bumpMap, bumpScale: 0.025,
-    roughnessMap: woodPBR.roughnessMap, roughness: 0.65, metalness: 0.08, envMapIntensity: 0.85,
-  }));
+  const floorMat = trackMat(new THREE.MeshToonMaterial({ map: woodPBR.map, gradientMap: toonGrad }));
   const floor = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(ROOM_W, ROOM_D)), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
@@ -230,33 +274,34 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
   trackTex(rugPBR.map); trackTex(rugPBR.bumpMap);
   const rug = new THREE.Mesh(
     trackGeo(new THREE.BoxGeometry(3.4, 0.024, 3.0)),
-    trackMat(createSafePBRMaterial(THREE, { map: rugPBR.map, bumpMap: rugPBR.bumpMap, bumpScale: 0.02, roughness: 0.92 }))
+    trackMat(new THREE.MeshToonMaterial({ map: rugPBR.map, gradientMap: toonGrad }))
   );
   rug.position.set(0, 0.012, 0);
   rug.receiveShadow = true;
+  addInk(rug);
   root.add(rug);
 
   // --- Walls, Wainscoting & Beams ---
   const wallPBR = createPlasterWallPBR(THREE, pal.wallColor);
   trackTex(wallPBR.map); trackTex(wallPBR.bumpMap);
-  const wallMat = trackMat(createSafePBRMaterial(THREE, { map: wallPBR.map, bumpMap: wallPBR.bumpMap, bumpScale: 0.015, roughness: 0.88 }));
+  const wallMat = trackMat(new THREE.MeshToonMaterial({ map: wallPBR.map, gradientMap: toonGrad }));
 
   const wainPBR = createWainscotPBR(THREE, pal.wainscotColor);
   trackTex(wainPBR.map); trackTex(wainPBR.bumpMap);
-  const wainMat = trackMat(createSafePBRMaterial(THREE, { map: wainPBR.map, bumpMap: wainPBR.bumpMap, bumpScale: 0.022, roughness: 0.64 }));
+  const wainMat = trackMat(new THREE.MeshToonMaterial({ map: wainPBR.map, gradientMap: toonGrad }));
 
-  const trimMat = trackMat(createSafePBRMaterial(THREE, { color: pal.trimColor, roughness: 0.54 }));
-  const brassMat = trackMat(createSafePBRMaterial(THREE, { color: 0xd4a24c, metalness: 0.84, roughness: 0.22, envMapIntensity: 1.35 }));
+  const trimMat = trackMat(new THREE.MeshToonMaterial({ color: pal.trimColor, gradientMap: toonGrad }));
+  const brassMat = trackMat(new THREE.MeshToonMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.16, gradientMap: toonGrad }));
   const marbleTex = trackTex(makeCheckeredTex());
-  const marbleMat = trackMat(createSafePBRMaterial(THREE, { map: marbleTex, roughness: 0.34, metalness: 0.06 }));
+  const marbleMat = trackMat(new THREE.MeshToonMaterial({ map: marbleTex, gradientMap: toonGrad }));
   const vistaTex = trackTex(createExteriorVistaTexture(THREE, roomInst.templateId === 'greenhouse' ? 'greenhouse' : roomInst.templateId === 'room46' ? 'attic' : 'bakery'));
   const vistaMat = trackMat(new THREE.MeshBasicMaterial({ map: vistaTex }));
   const rayTex = trackTex(createSunbeamRayTexture(THREE));
-  const rayMat = trackMat(new THREE.MeshBasicMaterial({ map: rayTex, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  const rayMat = trackMat(new THREE.MeshBasicMaterial({ map: rayTex, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
 
   const ceiling = new THREE.Mesh(
     trackGeo(new THREE.PlaneGeometry(ROOM_W, ROOM_D)),
-    trackMat(createSafePBRMaterial(THREE, { color: pal.ceilingColor, roughness: 0.92 }))
+    trackMat(new THREE.MeshToonMaterial({ color: pal.ceilingColor, gradientMap: toonGrad }))
   );
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.y = ROOM_H;
@@ -361,7 +406,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
       // Door frame + slab
       const doorSlab = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(1.5, 2.52, 0.14)),
-        trackMat(createSafePBRMaterial(THREE, { color: sealed ? 0x3b4252 : 0x6e4324, roughness: 0.58 }))
+        trackMat(new THREE.MeshToonMaterial({ color: sealed ? 0x3b4252 : 0x7c4a24, gradientMap: toonGrad }))
       );
       doorSlab.position.set(0, 1.26, 0.14);
       doorSlab.castShadow = true;
@@ -379,6 +424,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
 
       const knob = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.055, 12, 10)), brassMat);
       knob.position.set(0.54, 1.2, 0.24);
+      addComicOutline(knob, 1.12);
       wg.add(knob);
 
       if (sealed) {
@@ -464,9 +510,10 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
   lCord.position.y = -0.325;
   const lBulb = new THREE.Mesh(
     trackGeo(new THREE.SphereGeometry(0.11, 10, 8)),
-    trackMat(createSafePBRMaterial(THREE, { color: 0xfff8d6, emissive: 0xfbbf24, emissiveIntensity: 1.4 }))
+    trackMat(new THREE.MeshToonMaterial({ color: 0xfff8d6, emissive: 0xfbbf24, emissiveIntensity: 0.9, gradientMap: toonGrad }))
   );
   lBulb.position.y = -0.7;
+  addComicOutline(lBulb, 1.09);
   lantern.add(lCord, lBulb);
   root.add(lantern);
 
@@ -476,10 +523,12 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
     mobilePivot.position.set(0, 2.3, 0);
     const bar = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 2.8, 8)), brassMat);
     bar.rotation.z = Math.PI / 2;
-    const sun = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.28, 16, 12)), trackMat(createSafePBRMaterial(THREE, { color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.75, metalness: 0.7, roughness: 0.18 })));
+    const sun = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.28, 16, 12)), trackMat(new THREE.MeshToonMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.55, gradientMap: toonGrad })));
     sun.position.set(-1.35, -0.2, 0);
-    const moon = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.22, 0)), trackMat(createSafePBRMaterial(THREE, { color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7 })));
+    addComicOutline(sun, 1.07);
+    const moon = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.22, 0)), trackMat(new THREE.MeshToonMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.55, gradientMap: toonGrad })));
     moon.position.set(1.35, -0.15, 0);
+    addComicOutline(moon, 1.08);
     mobilePivot.add(bar, sun, moon);
     root.add(mobilePivot);
   } else if (roomInst.puzzle) {
@@ -493,6 +542,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
     pedCol.castShadow = true;
     pedCol.receiveShadow = true;
     addInk(pedCol);
+    addComicOutline(pedCol, 1.03);
     ped.add(pedCol);
 
     const mount = new THREE.Group();
@@ -502,7 +552,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
     const glbInfo = GLB_FOR_ROOM[roomInst.templateId];
     const placeholder = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(0.52, 0.52, 0.52)),
-      trackMat(createSafePBRMaterial(THREE, { color: pal.accentHex, roughness: 0.35, metalness: 0.3 }))
+      trackMat(new THREE.MeshToonMaterial({ color: pal.accentHex, gradientMap: toonGrad }))
     );
     placeholder.position.y = 0.28;
     addInk(placeholder);
@@ -511,7 +561,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
     if (glbInfo) {
       loadGLB(glbInfo.url).then((gltf) => {
         if (disposed || !gltf) return;
-        const p = hydrateGroundedPart(gltf, glbInfo.part);
+        const p = hydrateGroundedPart(gltf, glbInfo.part, toonGrad, inkHullMat);
         if (p) {
           p.scale.setScalar(glbInfo.scale);
           mount.remove(placeholder);
@@ -521,20 +571,24 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
       });
     } else if (roomInst.templateId === 'billiard') {
       mount.remove(placeholder);
-      const board = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.46, 0.46, 0.08, 24)), trackMat(createSafePBRMaterial(THREE, { color: 0x0f2752, roughness: 0.45 })));
+      const board = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.46, 0.46, 0.08, 24)), trackMat(new THREE.MeshToonMaterial({ color: 0x0f2752, gradientMap: toonGrad })));
       board.position.y = 0.55;
       board.rotation.x = Math.PI / 2;
-      const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.32, 0.04, 8, 20)), trackMat(createSafePBRMaterial(THREE, { color: 0xd97706, roughness: 0.35 })));
+      addComicOutline(board, 1.06);
+      const ring = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.32, 0.04, 8, 20)), trackMat(new THREE.MeshToonMaterial({ color: 0xd97706, gradientMap: toonGrad })));
       ring.position.set(0, 0.55, 0.05);
-      const bull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.11, 12, 10)), trackMat(createSafePBRMaterial(THREE, { color: 0x2563eb, roughness: 0.3 })));
+      addComicOutline(ring, 1.08);
+      const bull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.11, 12, 10)), trackMat(new THREE.MeshToonMaterial({ color: 0x2563eb, gradientMap: toonGrad })));
       bull.position.set(0, 0.55, 0.05);
+      addComicOutline(bull, 1.08);
       mount.add(board, ring, bull);
     } else if (roomInst.templateId === 'parlor') {
       mount.remove(placeholder);
       [[-0.36, 0x1d4ed8], [0, 0xf8fafc], [0.36, 0x1e293b]].forEach(([bx, hex]) => {
-        const box = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.28, 0.24, 0.28)), trackMat(createSafePBRMaterial(THREE, { color: hex, roughness: 0.4 })));
+        const box = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.28, 0.24, 0.28)), trackMat(new THREE.MeshToonMaterial({ color: hex, gradientMap: toonGrad })));
         box.position.set(bx, 0.14, 0);
         addInk(box);
+        addComicOutline(box, 1.05);
         mount.add(box);
       });
     }
@@ -569,8 +623,9 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
     leverPivot.position.set(0, 0, 0.08);
     const arm = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.56, 8)), brassMat);
     arm.position.y = 0.26;
-    const handle = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.08, 12, 10)), trackMat(createSafePBRMaterial(THREE, { color: 0xdc2626, roughness: 0.3 })));
+    const handle = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.08, 12, 10)), trackMat(new THREE.MeshToonMaterial({ color: 0xef4444, gradientMap: toonGrad })));
     handle.position.y = 0.54;
+    addComicOutline(handle, 1.09);
     leverPivot.add(arm, handle);
     leverTargetRot = roomInst.lever.pulled ? 0.65 : -0.55;
     leverPivot.rotation.x = leverTargetRot;
@@ -604,10 +659,11 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
     addInk(table);
     const paper = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(0.42, 0.02, 0.32)),
-      trackMat(createSafePBRMaterial(THREE, { color: 0xf6eedc, emissive: 0xd4a24c, emissiveIntensity: 0.18, roughness: 0.85 }))
+      trackMat(new THREE.MeshToonMaterial({ color: 0xfef3c7, emissive: 0xd4a24c, emissiveIntensity: 0.14, gradientMap: toonGrad }))
     );
     paper.position.set(nx, 0.79, nz);
     paper.rotation.y = 0.22;
+    addInk(paper);
     const hitMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.15, 1.1, 0.9)), trackMat(new THREE.MeshBasicMaterial({ visible: false })));
     hitMesh.position.set(nx, 0.7, nz);
     hitMesh.userData.interactId = `note:${roomInst.noteId}`;
@@ -640,7 +696,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
 
     const holder = new THREE.Group();
     holder.position.set(px, 0.96, pz);
-    const mesh = makePickupMesh(p.kind, trackGeo, trackMat);
+    const mesh = makePickupMesh(p.kind, trackGeo, trackMat, toonGrad, addComicOutline);
     holder.add(mesh);
 
     const hitId = `pickup:${p.id}`;
@@ -666,7 +722,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
   if (roomInst.templateId === 'greenhouse') {
     [0xf472b6, 0x38bdf8, 0xfacc15].forEach((hex, idx) => {
       const bf = new THREE.Group();
-      const wm = trackMat(createSafePBRMaterial(THREE, { color: hex, emissive: hex, emissiveIntensity: 0.35, side: THREE.DoubleSide }));
+      const wm = trackMat(new THREE.MeshToonMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.32, gradientMap: toonGrad, side: THREE.DoubleSide }));
       const wL = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.14, 0.1)), wm); wL.position.x = -0.07;
       const wR = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.14, 0.1)), wm); wR.position.x = 0.07;
       bf.add(wL, wR);
