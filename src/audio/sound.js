@@ -92,6 +92,12 @@ export function playSound(kind = 'tap') {
     [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => {
       playTone(f, i * 0.09, 0.42, i % 2 === 0 ? 'sine' : 'triangle', 0.09);
     });
+  } else if (kind === 'step') {
+    playTone(115 + Math.random() * 20, 0, 0.055, 'triangle', 0.025);
+  } else if (kind === 'keyTurn') {
+    playTone(880, 0, 0.06, 'square', 0.022);
+    playTone(1120, 0.14, 0.08, 'triangle', 0.032);
+    playTone(540, 0.28, 0.12, 'triangle', 0.04);
   }
 }
 

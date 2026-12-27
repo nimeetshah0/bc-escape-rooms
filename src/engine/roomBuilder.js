@@ -26,6 +26,28 @@ import {
   createExteriorVistaTexture,
 } from './pbrTextures.js';
 
+function stepSpring(spring, target, stiffness, damping, dt) {
+  const force = (target - spring.val) * stiffness;
+  spring.vel = (spring.vel + force * dt) * Math.max(0, 1 - damping * dt);
+  spring.val += spring.vel * dt;
+  return spring.val;
+}
+
+function createSoftSteamTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(255, 253, 246, 0.72)');
+  grad.addColorStop(0.45, 'rgba(255, 250, 238, 0.32)');
+  grad.addColorStop(1, 'rgba(255, 250, 238, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function hydrateGroundedPart(gltf, partName) {
   if (!gltf?.scene) return null;
   const part = createBoundPart(gltf, partName, null, { castShadow: true, receiveShadow: true });
@@ -1186,12 +1208,19 @@ export function buildEscapeRoom(scene, roomDef, roomRun, { onShadowsDirty } = {}
     cloche.position.set(-4.35, 0.72, -4.15);
     root.add(cloche);
 
-    const wispMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfffdf5, transparent: true, opacity: 0.22, depthWrite: false }));
-    for (let i = 0; i < 4; i++) {
-      const w = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.08 + i * 0.02, 8, 6)), wispMat);
-      w.position.set(-4.35 + (i % 2) * 0.05, 0.95 + i * 0.3, -4.15);
-      root.add(w);
-      steamWisps.push({ mesh: w, phase: i * 1.4, baseX: -4.35, baseZ: -4.15 });
+    const wispTex = trackTex(createSoftSteamTexture());
+    for (let i = 0; i < 6; i++) {
+      const mat = trackMat(new THREE.SpriteMaterial({
+        map: wispTex,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      }));
+      const sp = new THREE.Sprite(mat);
+      sp.position.set(-4.35, 0.9, -4.15);
+      sp.scale.set(0.32, 0.32, 1);
+      root.add(sp);
+      steamWisps.push({ mesh: sp, mat, phase: i * 0.65, baseX: -4.35, baseZ: -4.15 });
     }
   } else if (roomDef.id === 'library') {
     // Warm brass reading floor lamp in corner
@@ -1288,6 +1317,13 @@ export function buildEscapeRoom(scene, roomDef, roomRun, { onShadowsDirty } = {}
   });
 
   let doorTargetRot = 0;
+  let doorUnlockDelay = 0;
+  const doorSpring = { val: 0, vel: 0 };
+  const knobSpring = { val: 0, vel: 0 };
+  let knobTargetRot = 0;
+  let lastTickSec = -1;
+  const tickSpring = { val: 0, vel: 0 };
+  let tickTargetAngle = 0;
 
   function activateProp(propId) {
     const ctrl = propControllers.get(propId);
@@ -1351,6 +1387,8 @@ export function buildEscapeRoom(scene, roomDef, roomRun, { onShadowsDirty } = {}
   }
 
   function openEscapeDoor() {
+    knobTargetRot = 0.85;
+    doorUnlockDelay = 0.28;
     doorTargetRot = -1.78;
     onShadowsDirty?.();
   }
@@ -1360,11 +1398,17 @@ export function buildEscapeRoom(scene, roomDef, roomRun, { onShadowsDirty } = {}
   }
 
   function update(dt, elapsed) {
-    const safeDt = Math.min(Math.max(Number(dt) || 0), 0.1);
+    const safeDt = Math.min(Math.max(Number(dt) || 0), 0.05);
     let movedShadowCaster = false;
 
-    if (Math.abs(doorPivot.rotation.y - doorTargetRot) > 0.004) {
-      doorPivot.rotation.y += (doorTargetRot - doorPivot.rotation.y) * Math.min(1, safeDt * 3.2);
+    // Two-stage Escape Door unlock: brass knob twists -> weighted spring door swing!
+    if (doorUnlockDelay > 0) {
+      doorUnlockDelay = Math.max(0, doorUnlockDelay - safeDt);
+      stepSpring(knobSpring, knobTargetRot, 85, 11, safeDt);
+      doorKnob.position.y = 1.24 - Math.sin(knobSpring.val) * 0.025;
+      doorPlate.rotation.z = knobSpring.val * 0.3;
+    } else if (Math.abs(doorSpring.val - doorTargetRot) > 0.002 || Math.abs(doorSpring.vel) > 0.01) {
+      doorPivot.rotation.y = stepSpring(doorSpring, doorTargetRot, 26, 7.2, safeDt);
       movedShadowCaster = true;
     }
 
@@ -1383,64 +1427,87 @@ export function buildEscapeRoom(scene, roomDef, roomRun, { onShadowsDirty } = {}
       lg.rotation.x = Math.cos(elapsed * 0.85 + idx * 1.3) * 0.028;
     });
 
-    // Live clock second hand & swinging pendulum
-    animClockHands.forEach((h) => {
-      h.rotation.z = -((Math.floor(elapsed) % 60) / 60) * Math.PI * 2;
-    });
-    animPendulums.forEach((p) => {
-      p.rotation.z = Math.sin(elapsed * 3.14) * 0.24;
-    });
+    // Mechanical escapement 1Hz clock tick with tiny spring bounce + pendulum
+    const secNow = Math.floor(elapsed);
+    if (secNow !== lastTickSec) {
+      lastTickSec = secNow;
+      tickTargetAngle = -(secNow / 60) * Math.PI * 2;
+      tickSpring.vel -= 1.25;
+    }
+    const tickAng = stepSpring(tickSpring, tickTargetAngle, 140, 14, safeDt);
+    animClockHands.forEach((h) => { h.rotation.z = tickAng; });
+    animPendulums.forEach((p) => { p.rotation.z = Math.sin(elapsed * 3.14159) * 0.24; });
 
     // Shimmer volumetric god-rays gently
     rayMat.opacity = 0.22 + Math.sin(elapsed * 0.8) * 0.04;
 
-    // Room-specific ambient life
+    // Soft feathered bakery steam puffs (fade smoothly 0 -> 0.34 -> 0)
     steamWisps.forEach((w) => {
-      const t = (elapsed * 0.55 + w.phase) % 2.4;
-      w.mesh.position.y = 0.82 + t * 0.65;
-      w.mesh.position.x = w.baseX + Math.sin(elapsed * 1.8 + w.phase) * 0.08;
-      w.mesh.scale.setScalar(0.75 + t * 0.45);
+      const life = ((elapsed * 0.48 + w.phase) % 2.6) / 2.6;
+      w.mesh.position.y = 0.86 + life * 1.55;
+      w.mesh.position.x = w.baseX + Math.sin(elapsed * 1.5 + w.phase) * (0.06 + life * 0.14);
+      const sc = 0.24 + life * 0.48;
+      w.mesh.scale.set(sc, sc, 1);
+      w.mat.opacity = Math.sin(life * Math.PI) * 0.34;
     });
+
+    // Breeze-gust swaying fern
+    const gust = 0.5 + 0.5 * Math.sin(elapsed * 0.65);
     swayingPlants.forEach((p) => {
-      p.rotation.z = Math.sin(elapsed * 1.4) * 0.045;
+      p.rotation.z = Math.sin(elapsed * 1.7) * (0.03 + gust * 0.045);
+      p.rotation.x = Math.cos(elapsed * 1.2) * (0.015 + gust * 0.02);
     });
+
+    // Organic butterflies: velocity-aligned heading, banking & glide pauses
     butterflies.forEach((b) => {
-      const t = elapsed * 0.85 + b.phase;
-      b.group.position.set(
-        Math.cos(t) * b.radius,
-        b.height + Math.sin(t * 2.1) * 0.28,
-        Math.sin(t * 2.0) * (b.radius * 0.55)
-      );
-      b.group.rotation.y = -t;
-      const flap = Math.sin(elapsed * 14 + b.phase) * 0.72;
+      const t = elapsed * 0.8 + b.phase;
+      const x = Math.cos(t) * b.radius;
+      const z = Math.sin(t * 2.0) * (b.radius * 0.55);
+      const y = b.height + Math.sin(t * 2.3) * 0.28;
+      const vx = -Math.sin(t) * b.radius;
+      const vz = Math.cos(t * 2.0) * b.radius * 1.1;
+      b.group.position.set(x, y, z);
+      b.group.rotation.y = Math.atan2(vx, vz);
+      b.group.rotation.z = Math.sin(t * 1.8) * 0.26;
+      const gliding = Math.sin(elapsed * 1.9 + b.phase) > 0.65;
+      const flap = gliding ? 0.18 : Math.sin(elapsed * 15 + b.phase) * 0.78;
       b.wingL.rotation.y = flap;
       b.wingR.rotation.y = -flap;
     });
+
     if (mobilePivot) {
       mobilePivot.rotation.y = elapsed * 0.45;
     }
 
-    // Animated movable escape props
+    // Physics-damped springs on movable escape props
     for (const ctrl of propControllers.values()) {
+      if (!ctrl.spring) ctrl.spring = { val: 0, vel: 0 };
+      if (!ctrl.springB) ctrl.springB = { val: 0, vel: 0 };
       if (ctrl.type === 'rug') {
-        if (Math.abs(ctrl.flapPivot.rotation.x - ctrl.targetRot) > 0.006) {
-          ctrl.flapPivot.rotation.x += (ctrl.targetRot - ctrl.flapPivot.rotation.x) * Math.min(1, safeDt * 5.0);
+        if (Math.abs(ctrl.spring.val - ctrl.targetRot) > 0.004 || Math.abs(ctrl.spring.vel) > 0.01) {
+          ctrl.flapPivot.rotation.x = stepSpring(ctrl.spring, ctrl.targetRot, 44, 9.5, safeDt);
           movedShadowCaster = true;
         }
       } else if (ctrl.type === 'painting') {
-        if (Math.abs(ctrl.frameGroup.position.x - ctrl.targetX) > 0.006) {
-          ctrl.frameGroup.position.x += (ctrl.targetX - ctrl.frameGroup.position.x) * Math.min(1, safeDt * 4.5);
+        if (Math.abs(ctrl.spring.val - ctrl.targetX) > 0.004 || Math.abs(ctrl.spring.vel) > 0.01) {
+          ctrl.frameGroup.position.x = stepSpring(ctrl.spring, ctrl.targetX, 38, 8.8, safeDt);
           movedShadowCaster = true;
         }
       } else if (ctrl.type === 'crate') {
-        if (Math.abs(ctrl.crateMesh.position.x - ctrl.targetX) > 0.006) {
-          ctrl.crateMesh.position.x += (ctrl.targetX - ctrl.crateMesh.position.x) * Math.min(1, safeDt * 4.2);
+        if (Math.abs(ctrl.spring.val - ctrl.targetX) > 0.004 || Math.abs(ctrl.spring.vel) > 0.01) {
+          const prevVal = ctrl.spring.val;
+          const nextVal = stepSpring(ctrl.spring, ctrl.targetX, 32, 8.4, safeDt);
+          ctrl.crateMesh.position.x = nextVal;
+          // Physical rocking tilt proportional to slide velocity!
+          ctrl.crateMesh.rotation.z = Math.max(-0.08, Math.min(0.08, ((nextVal - prevVal) / Math.max(0.008, safeDt)) * -0.04));
           movedShadowCaster = true;
+        } else {
+          ctrl.crateMesh.rotation.z *= 0.85;
         }
       } else if (ctrl.type === 'cupboard') {
-        if (Math.abs(ctrl.doorR.rotation.y - ctrl.targetRot) > 0.006) {
-          ctrl.doorL.rotation.y += (-ctrl.targetRot - ctrl.doorL.rotation.y) * Math.min(1, safeDt * 4.2);
-          ctrl.doorR.rotation.y += (ctrl.targetRot - ctrl.doorR.rotation.y) * Math.min(1, safeDt * 4.2);
+        if (Math.abs(ctrl.spring.val - ctrl.targetRot) > 0.004 || Math.abs(ctrl.springB.val - ctrl.targetRot) > 0.004 || Math.abs(ctrl.spring.vel) > 0.01) {
+          ctrl.doorL.rotation.y = -stepSpring(ctrl.spring, ctrl.targetRot, 34, 8.2, safeDt);
+          ctrl.doorR.rotation.y = stepSpring(ctrl.springB, ctrl.targetRot, 26, 7.6, safeDt);
           movedShadowCaster = true;
         }
       }

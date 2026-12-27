@@ -3,14 +3,18 @@
    Hands-On 3D Environmental Escape Rooms × BC Grade 2 & 3 Curriculum
    ===================================================================== */
 
+import * as THREE from 'three';
 import { ESCAPE_ROOMS, getRoomById } from './data/rooms.js';
+import { getRoomStory } from './data/stories.js';
 import { generateRoomRun, computeNextHint } from './data/puzzleGenerator.js';
 import * as gameState from './state/gameState.js';
 import { playSound, stopSpeaking, installAudioUnlock } from './audio/sound.js';
 import { createSceneManager } from './engine/sceneManager.js';
 import { buildEscapeRoom } from './engine/roomBuilder.js';
 import { createFpController } from './engine/fpController.js';
+import { createFirstPersonHands } from './engine/firstPersonHands.js';
 import { initRoomHub } from './ui/roomHub.js';
+import { initStoryIntro } from './ui/storyIntro.js';
 import { initHud } from './ui/hud.js';
 import { initTouchControls } from './ui/touchControls.js';
 import { initPuzzleInspector } from './ui/puzzleInspector.js';
@@ -25,6 +29,7 @@ function bootstrap() {
   const inspectPromptRoot = document.getElementById('inspect-prompt-root');
   const touchControlsRoot = document.getElementById('touch-controls-root');
   const inspectorRoot = document.getElementById('puzzle-inspector-root');
+  const storyIntroRoot = document.getElementById('story-intro-root');
   const hubRoot = document.getElementById('room-hub-root');
   const victoryRoot = document.getElementById('victory-root');
   const recoveryRoot = document.getElementById('webgl-recovery-root');
@@ -82,6 +87,7 @@ function bootstrap() {
 
   // Runtime room state
   let currentRoomDef = null;
+  let currentStory = null;
   let currentRun = null;
   let currentRoomObj = null;
   let solvedIds = new Set();
@@ -96,10 +102,21 @@ function bootstrap() {
   let lastPromptId = '';
 
   let hub;
+  let storyIntro;
   let hud;
   let touch;
   let inspector;
   let parent;
+
+  const hands = createFirstPersonHands(THREE, sceneManager.camera, sceneManager.scene);
+
+  function syncHeldHand() {
+    if (selectedItemId && currentRun?.items?.[selectedItemId]) {
+      hands.setHeldItem(currentRun.items[selectedItemId]);
+    } else {
+      hands.setHeldItem(null);
+    }
+  }
 
   const controller = createFpController({
     camera: sceneManager.camera,
@@ -117,9 +134,15 @@ function bootstrap() {
   function addItemToInventory(itemId) {
     if (!itemId || inventory.includes(itemId)) return false;
     inventory.push(itemId);
+    selectedItemId = itemId;
+    syncHeldHand();
     const spec = currentRun?.items?.[itemId];
     playSound(spec?.isMasterKey ? 'key' : 'pickup');
-    hud?.showToast(`🎒 Found ${spec?.emoji || '✨'} ${spec?.name || itemId}!`);
+    if (spec?.isMasterKey && currentStory?.beats?.masterKey) {
+      hud?.showToast(currentStory.beats.masterKey);
+    } else {
+      hud?.showToast(`🎒 Holding ${spec?.emoji || '✨'} ${spec?.name || itemId}!`);
+    }
     hud?.render();
     return true;
   }
@@ -140,6 +163,14 @@ function bootstrap() {
     closeBtn.addEventListener('click', () => journalDialog.close());
     head.append(title, closeBtn);
     journalBody.appendChild(head);
+
+    if (currentStory) {
+      const sCard = document.createElement('div');
+      sCard.className = 'story-goal';
+      sCard.style.marginBottom = '12px';
+      sCard.textContent = `${currentStory.characterEmoji} ${currentStory.characterName}: ${currentStory.goalSummary}`;
+      journalBody.appendChild(sCard);
+    }
 
     if (discoveredClues.length === 0) {
       const empty = document.createElement('p');
@@ -166,6 +197,7 @@ function bootstrap() {
     const blocked =
       !currentRoomDef ||
       !hubRoot.hidden ||
+      storyIntro?.isOpen() ||
       !victoryRoot.hidden ||
       inspector?.isOpen() ||
       journalDialog?.open ||
@@ -174,6 +206,7 @@ function bootstrap() {
       escaping;
     controller.setInputEnabled(!blocked);
     touch?.setVisible(!blocked);
+    hands.setVisible(!blocked);
     if (reticleRoot) reticleRoot.hidden = blocked;
     if (blocked) renderInspectPrompt(null);
   }
@@ -243,6 +276,7 @@ function bootstrap() {
 
     // 2. Physical collectible item sitting in 3D space
     if (target.kind === 'item') {
+      hands.triggerAction('grab');
       currentRoomObj?.collectItemMesh(target.itemId);
       sceneManager.spawnBurst(target.position, 0xfde047, 16);
       addItemToInventory(target.itemId);
@@ -256,9 +290,11 @@ function bootstrap() {
       if (p.type === 'rug') {
         if (!activatedProps.has(p.id)) {
           activatedProps.add(p.id);
+          hands.triggerAction('grab');
           playSound('slide');
           const spawned = currentRoomObj?.activateProp(p.id) || [];
-          hud?.showToast(spawned.length > 0 ? '🧶 You lifted the rug corner — something glints underneath!' : '🧶 You lifted the rug corner!');
+          const beat = currentStory?.beats?.rug;
+          hud?.showToast(beat || (spawned.length > 0 ? '🧶 You lifted the rug corner — something glints underneath!' : '🧶 You lifted the rug corner!'));
         } else {
           playSound('tap');
           hud?.showToast('🧶 Nothing else under this rug corner.');
@@ -269,10 +305,11 @@ function bootstrap() {
       if (p.type === 'crate') {
         if (!activatedProps.has(p.id)) {
           activatedProps.add(p.id);
+          hands.triggerAction('pushLeft');
           playSound('slide');
           currentRoomObj?.activateProp(p.id);
           if (p.clue) addClue(p.clue);
-          hud?.showToast(`📦 You pushed the ${p.label} aside! Check the floor underneath!`);
+          hud?.showToast(currentStory?.beats?.crate || `📦 You pushed the ${p.label} aside! Check underneath!`);
           hud?.render();
         } else {
           controller.enterInspect(target);
@@ -285,8 +322,10 @@ function bootstrap() {
       if (p.type === 'painting') {
         if (!activatedProps.has(p.id)) {
           activatedProps.add(p.id);
+          hands.triggerAction('pushRight');
           playSound('slide');
           currentRoomObj?.activateProp(p.id);
+          if (currentStory?.beats?.painting) hud?.showToast(currentStory.beats.painting);
         }
         if (p.clue) addClue(p.clue);
         hud?.render();
@@ -305,9 +344,10 @@ function bootstrap() {
             return;
           }
           activatedProps.add(p.id);
-          playSound('creak');
+          hands.triggerAction(p.requiresItemId ? 'unlockKey' : 'openDoor');
+          playSound(p.requiresItemId ? 'keyTurn' : 'creak');
           currentRoomObj?.activateProp(p.id);
-          hud?.showToast(`🗄️ Opened the ${p.label}! Grab what's on the shelf!`);
+          hud?.showToast(currentStory?.beats?.cupboard || `🗄️ Opened the ${p.label}! Grab what's on the shelf!`);
         } else {
           playSound('tap');
           hud?.showToast(`🗄️ The ${p.label} is open.`);
@@ -361,8 +401,12 @@ function bootstrap() {
 
   function triggerEscapeSequence() {
     escaping = true;
-    updateControlsActive();
-    playSound('doorOpen');
+    if (currentRun?.items?.[currentRun.masterKeyId]) {
+      hands.setHeldItem(currentRun.items[currentRun.masterKeyId]);
+    }
+    hands.setVisible(true);
+    hands.triggerAction('unlockKey');
+    playSound('keyTurn');
     currentRoomObj?.openEscapeDoor();
     const dp = currentRoomDef.doorPos;
     sceneManager.spawnBurst({ x: dp.x, y: 1.5, z: dp.z + 0.5 }, 0xfde047, 28);
@@ -376,9 +420,13 @@ function bootstrap() {
     });
 
     window.setTimeout(() => {
+      playSound('doorOpen');
+    }, 280);
+
+    window.setTimeout(() => {
       playSound('escape');
       showVictory(timeSec, res);
-    }, 1050);
+    }, 1250);
   }
 
   function showVictory(timeSec, res) {
@@ -389,14 +437,18 @@ function bootstrap() {
 
     const icon = document.createElement('div');
     icon.style.fontSize = '3.4rem';
-    icon.textContent = currentRoomDef.trophyEmoji;
+    icon.textContent = currentStory?.characterEmoji || currentRoomDef.trophyEmoji;
 
     const title = document.createElement('h2');
     title.style.margin = '0';
-    title.textContent = `🎉 Escaped ${currentRoomDef.shortTitle}!`;
+    title.textContent = currentStory?.victoryTitle || `🎉 Escaped ${currentRoomDef.shortTitle}!`;
+
+    const epilogue = document.createElement('p');
+    epilogue.style.cssText = 'margin:0;color:var(--ink);font-weight:700;line-height:1.45;';
+    epilogue.textContent = currentStory?.victoryBody || '';
 
     const sub = document.createElement('p');
-    sub.style.cssText = 'margin:0;color:var(--ink-muted);font-weight:800;';
+    sub.style.cssText = 'margin:0;color:var(--ink-muted);font-weight:800;font-size:0.88rem;';
     sub.textContent = `Time: ${timeSec}s${res?.isNewBest ? ' (NEW BEST!)' : ''} · ${currentRoomDef.trophyLabel} earned!`;
 
     const nextIdx = (ESCAPE_ROOMS.findIndex((r) => r.id === currentRoomDef.id) + 1) % ESCAPE_ROOMS.length;
@@ -429,7 +481,7 @@ function bootstrap() {
       openHub();
     });
 
-    card.append(icon, title, sub, nextBtn, replayBtn, hubBtn);
+    card.append(icon, title, epilogue, sub, nextBtn, replayBtn, hubBtn);
     victoryRoot.appendChild(card);
     victoryRoot.hidden = false;
     updateControlsActive();
@@ -440,6 +492,7 @@ function bootstrap() {
     escaping = false;
     if (victoryRoot) victoryRoot.hidden = true;
     inspector?.close();
+    hud?.clearToasts();
 
     if (currentRoomObj) {
       currentRoomObj.dispose();
@@ -447,11 +500,13 @@ function bootstrap() {
     }
 
     currentRoomDef = getRoomById(roomId);
+    currentStory = getRoomStory(currentRoomDef.id);
     const s = gameState.getState();
     currentRun = generateRoomRun(currentRoomDef.id, s.gradeMode, seed);
     solvedIds = new Set();
     inventory = [];
     selectedItemId = null;
+    hands.setHeldItem(null);
     activatedProps = new Set();
     revealedMaps = new Set();
     insertedByWb = new Map();
@@ -478,7 +533,7 @@ function bootstrap() {
       discoveredClues,
       selectedItemId,
     }));
-    hud?.showToast(`${currentRoomDef.emoji} Search the room! Move paintings, rugs & crates to find tools & clues.`);
+    storyIntro?.show(currentRoomDef, currentStory);
     updateControlsActive();
   }
 
@@ -486,6 +541,8 @@ function bootstrap() {
     stopSpeaking();
     escaping = false;
     inspector?.close();
+    storyIntro?.hide();
+    hud?.clearToasts();
     controller.exitInspect();
     hud?.hide();
     hub?.show();
@@ -505,6 +562,13 @@ function bootstrap() {
     hud?.showToast(hint.message);
   }
 
+  storyIntro = initStoryIntro(storyIntroRoot, {
+    onStart() {
+      hud?.showToast(`${currentStory?.characterEmoji || '✨'} ${currentStory?.characterName || 'Friend'}: Use your hands to search the room!`);
+      updateControlsActive();
+    },
+  });
+
   hub = initRoomHub(hubRoot, {
     onEnterRoom: (id) => enterRoom(id),
     onOpenParent: () => parent.open(),
@@ -516,6 +580,8 @@ function bootstrap() {
     onOpenJournal: openJournal,
     onSelectItem(itemId) {
       selectedItemId = itemId;
+      syncHeldHand();
+      if (itemId) hands.triggerAction('inspect');
       hud?.render();
     },
     onToggleNarration() {
@@ -555,11 +621,14 @@ function bootstrap() {
     },
     onUseMagnifier(propSpec) {
       revealedMaps.add(propSpec.id);
+      hands.triggerAction('inspect');
       currentRoomObj?.revealWallMap(propSpec.id);
       if (propSpec.clue) addClue(propSpec.clue);
+      if (currentStory?.beats?.map) hud?.showToast(currentStory.beats.map);
       hud?.render();
     },
     onSolved(art, wb) {
+      const wasFirst = solvedIds.size === 0;
       solvedIds.add(art.id);
       currentRoomObj?.markArtifactSolved(art.id);
       gameState.recordClueSolved({
@@ -571,6 +640,8 @@ function bootstrap() {
       controller.exitInspect();
       if (wb.rewardItemId) {
         addItemToInventory(wb.rewardItemId);
+      } else if (wasFirst && currentStory?.beats?.firstSolve) {
+        hud?.showToast(currentStory.beats.firstSolve);
       }
       hud?.render();
       lastPromptId = '';
@@ -620,8 +691,9 @@ function bootstrap() {
     lastTime = now;
     elapsed += dt;
     const ctrl = controller.update(dt);
+    hands.update(dt, elapsed, ctrl);
     currentRoomObj?.update(dt, elapsed);
-    if (hubRoot.hidden && victoryRoot.hidden && !inspector.isOpen() && !escaping) {
+    if (hubRoot.hidden && !storyIntro?.isOpen() && victoryRoot.hidden && !inspector.isOpen() && !escaping) {
       renderInspectPrompt(ctrl.focusTarget);
     }
     sceneManager.renderFrame(dt, elapsed);
@@ -631,10 +703,16 @@ function bootstrap() {
   window.EscapeApp = {
     sceneManager,
     controller,
+    hands,
     state: gameState,
     enterRoom,
+    skipStoryIntro() {
+      storyIntro?.hide();
+      updateControlsActive();
+    },
     openHub,
     getCurrentRoom: () => currentRoomDef,
+    getStory: () => currentStory,
     getRun: () => currentRun,
     getInventory: () => [...inventory],
     getDiscoveredClues: () => [...discoveredClues],

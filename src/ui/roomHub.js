@@ -3,6 +3,7 @@
    ===================================================================== */
 
 import { ESCAPE_ROOMS } from '../data/rooms.js';
+import { MANOR_STORY, getRoomStory } from '../data/stories.js';
 import { getState, setOption, getDailyAtticCompletedToday } from '../state/gameState.js';
 import { playSound } from '../audio/sound.js';
 
@@ -62,10 +63,10 @@ export function initRoomHub(hostEl, { onEnterRoom, onOpenParent } = {}) {
 
     const head = el('div', { className: 'hub-head' }, [
       el('div', {}, [
-        el('h1', { className: 'hub-title', text: '🏰 Mystery Manor Escape' }),
+        el('h1', { className: 'hub-title', text: `🏰 ${MANOR_STORY.title}` }),
         el('p', {
           className: 'hub-sub',
-          text: 'Search sunlit 3D rooms, move rugs & paintings, collect tools, and solve hands-on BC Grade 2/3 puzzles!',
+          text: MANOR_STORY.subtitle,
         }),
       ]),
       el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;' }, [g2Btn, g3Btn, parentBtn]),
@@ -75,8 +76,10 @@ export function initRoomHub(hostEl, { onEnterRoom, onOpenParent } = {}) {
     for (const room of ESCAPE_ROOMS) {
       const rec = state.roomsCompleted?.[room.id] || { wins: 0, bestSec: null };
       const hasTrophy = state.trophies.includes(room.trophyId);
+      const story = getRoomStory(room.id);
 
       const meta = [
+        el('span', { className: 'meta-chip is-gold', text: `${story.characterEmoji} ${story.chapterLabel} · ${story.characterName}` }),
         el('span', { className: 'meta-chip', text: `${room.artifacts.length} Workbenches` }),
         el('span', { className: 'meta-chip is-gold', text: room.subjectLabel }),
       ];

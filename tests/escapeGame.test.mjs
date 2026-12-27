@@ -10,6 +10,7 @@ globalThis.localStorage = {
 };
 
 const { ESCAPE_ROOMS, getRoomById } = await import('../src/data/rooms.js');
+const { MANOR_STORY, ROOM_STORIES, getRoomStory } = await import('../src/data/stories.js');
 const {
   generateRoomRun,
   canMakeWeight,
@@ -152,4 +153,15 @@ test('gameState tracks clues, trophies, daily attic completion, and narrationMut
   assert.equal(repaired.stats.math, 0);
   assert.equal(repaired.roomsCompleted.bakery.wins, 0);
   assert.equal(repaired.roomsCompleted.bakery.bestSec, null);
+});
+
+test('every escape room has a complete character backstory, beats, and victory epilogue', () => {
+  assert.ok(MANOR_STORY.title && MANOR_STORY.subtitle);
+  for (const room of ESCAPE_ROOMS) {
+    const s = getRoomStory(room.id);
+    assert.equal(s.roomId, room.id);
+    assert.ok(ROOM_STORIES[room.id], `missing ROOM_STORIES entry for ${room.id}`);
+    assert.ok(s.characterName && s.characterEmoji && s.introTitle && s.introBody && s.goalSummary);
+    assert.ok(s.victoryTitle && s.victoryBody && s.beats && s.beats.masterKey);
+  }
 });

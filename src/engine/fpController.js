@@ -8,6 +8,7 @@
    ===================================================================== */
 
 import * as THREE from 'three';
+import { playSound } from '../audio/sound.js';
 
 const EYE_HEIGHT = 1.48;
 const WALK_SPEED = 3.7;
@@ -42,6 +43,11 @@ export function createFpController({ camera, domElement, onInteract } = {}) {
   let dragMovedDist = 0;
   let bobPhase = 0;
   let bobAmp = 0;
+  let prevYaw = 0;
+  let prevPitch = -0.04;
+  let velX = 0;
+  let velZ = 0;
+  let stepAccum = 0;
   const reducedMotion = typeof window !== 'undefined'
     && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
 
@@ -218,14 +224,22 @@ export function createFpController({ camera, domElement, onInteract } = {}) {
 
   function update(dt) {
     const safeDt = Math.min(Math.max(Number(dt) || 0.016, 0.001), 0.05);
+    const yawDelta = yaw - prevYaw;
+    const pitchDelta = pitch - prevPitch;
+    prevYaw = yaw;
+    prevPitch = pitch;
 
     if (inspectMode) {
       camera.position.lerp(inspectCamPos, Math.min(1, safeDt * 6.5));
       curLookAt.lerp(inspectLookAt, Math.min(1, safeDt * 7.5));
       camera.lookAt(curLookAt);
-      return { focusTarget: null, pos: pos.clone(), yaw, inspectMode: true };
+      velX *= 0.8;
+      velZ *= 0.8;
+      return { focusTarget: null, pos: pos.clone(), yaw, moveSpeed: 0, yawDelta: 0, pitchDelta: 0, inspectMode: true };
     }
 
+    let targetVx = 0;
+    let targetVz = 0;
     if (inputEnabled) {
       let ix = stickX;
       let iz = stickY;
@@ -240,18 +254,30 @@ export function createFpController({ camera, domElement, onInteract } = {}) {
         const nz = iz / Math.max(1, mag);
         const sinY = Math.sin(yaw);
         const cosY = Math.cos(yaw);
-        const moveX = (-sinY * -nz + cosY * nx) * WALK_SPEED * safeDt;
-        const moveZ = (-cosY * -nz - sinY * nx) * WALK_SPEED * safeDt;
-        const safe = resolveRoomCollisions(pos.x + moveX, pos.z + moveZ);
-        pos.x = safe.x;
-        pos.z = safe.z;
-        bobPhase += safeDt * 9.5;
-        bobAmp += (1 - bobAmp) * Math.min(1, safeDt * 8);
-      } else {
-        bobAmp *= Math.max(0, 1 - safeDt * 10);
+        targetVx = (-sinY * -nz + cosY * nx) * WALK_SPEED;
+        targetVz = (-cosY * -nz - sinY * nx) * WALK_SPEED;
+      }
+    }
+
+    const accel = Math.min(1, safeDt * 11);
+    velX += (targetVx - velX) * accel;
+    velZ += (targetVz - velZ) * accel;
+    const moveSpeed = Math.hypot(velX, velZ);
+
+    if (moveSpeed > 0.05) {
+      const safe = resolveRoomCollisions(pos.x + velX * safeDt, pos.z + velZ * safeDt);
+      pos.x = safe.x;
+      pos.z = safe.z;
+      bobPhase += safeDt * (6.2 + moveSpeed * 1.15);
+      bobAmp += (Math.min(1, moveSpeed / WALK_SPEED) - bobAmp) * Math.min(1, safeDt * 9);
+      stepAccum += moveSpeed * safeDt;
+      if (stepAccum >= 1.55) {
+        stepAccum = 0;
+        playSound('step');
       }
     } else {
       bobAmp *= Math.max(0, 1 - safeDt * 10);
+      stepAccum = 0.9;
     }
 
     const bobY = reducedMotion ? 0 : Math.sin(bobPhase) * 0.022 * bobAmp;
@@ -263,6 +289,9 @@ export function createFpController({ camera, domElement, onInteract } = {}) {
       focusTarget: findFocusTarget(),
       pos: pos.clone(),
       yaw,
+      moveSpeed,
+      yawDelta,
+      pitchDelta,
       inspectMode: false,
     };
   }

@@ -19,8 +19,9 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
   const width = hostEl?.clientWidth || window.innerWidth || 1024;
   const height = hostEl?.clientHeight || window.innerHeight || 768;
 
-  const camera = new THREE.PerspectiveCamera(62, width / Math.max(1, height), 0.1, 80);
+  const camera = new THREE.PerspectiveCamera(62, width / Math.max(1, height), 0.05, 80);
   camera.rotation.order = 'YXZ';
+  scene.add(camera);
 
   const renderer = new THREE.WebGLRenderer({
     antialias: !device.lowPowerTier,

@@ -461,13 +461,13 @@ html, body {
 
 .hub-card, .victory-card {
   width: min(880px, 100%);
-  padding: 24px;
+  padding: 20px;
   border-radius: 28px;
   background: var(--surface-strong);
   border: 2.5px solid var(--border);
   box-shadow: 0 24px 60px rgba(45, 24, 12, 0.22);
   display: grid;
-  gap: 16px;
+  gap: 12px;
 }
 
 .victory-card {
@@ -500,17 +500,23 @@ html, body {
 .room-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .room-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 .room-tile {
-  padding: 16px;
+  padding: 13px 14px;
   border-radius: 20px;
   background: #ffffff;
   border: 2px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   box-shadow: 0 8px 20px rgba(45, 24, 12, 0.08);
 }
 
@@ -1248,3 +1254,86 @@ dialog::backdrop {
 
 .mural-title { color: #92400e; font-size: 1.05rem; font-weight: 900; }
 .mural-line { font-size: 1.1rem; font-weight: 900; }
+
+/* =====================================================================
+   Story Intro Card & Bookshelf Above-the-Fold Polish
+   ===================================================================== */
+
+#story-intro-root {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: radial-gradient(circle at top, rgba(255, 248, 224, 0.72), rgba(45, 24, 12, 0.56));
+}
+
+#story-intro-root[hidden] { display: none; }
+
+.story-card {
+  width: min(560px, 100%);
+  padding: 24px;
+  border-radius: 28px;
+  background: var(--surface-strong);
+  border: 3px solid rgba(217, 119, 6, 0.52);
+  box-shadow: 0 26px 64px rgba(30, 16, 8, 0.34);
+  display: grid;
+  gap: 12px;
+}
+
+.story-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.story-char {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.story-char-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 2rem;
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  border: 2.5px solid #d97706;
+  flex-shrink: 0;
+}
+
+.story-char-name { font-weight: 900; font-size: 1.08rem; color: #78350f; }
+.story-char-role { font-weight: 700; font-size: 0.84rem; color: var(--ink-muted); }
+
+.story-title { margin: 0; font-size: 1.38rem; font-weight: 900; color: var(--ink); }
+.story-body { margin: 0; font-size: 0.96rem; font-weight: 700; line-height: 1.48; color: #334155; }
+
+.story-goal {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #fef9c3;
+  border: 2px solid #f59e0b;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #713f12;
+  line-height: 1.35;
+}
+
+.story-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+/* Slightly tighten shelf tile spacing so 4 books + Test Latch fit on 1024×768 without scrolling */
+.shelf-rail { gap: 5px; }
+.shelf-tile { padding: 4px 6px; }
+.shelf-tile-main { padding: 3px 4px; }
+.shelf-arrow { width: 36px; height: 30px; }

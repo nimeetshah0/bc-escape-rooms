@@ -27,6 +27,11 @@ export function initHud(hostEl, callbacks = {}) {
   let roomRun = null;
   let getRuntime = () => ({ inventory: [], solvedIds: new Set(), discoveredClues: [], selectedItemId: null });
 
+  function clearToasts() {
+    const stack = document.getElementById('toast-stack');
+    if (stack) stack.textContent = '';
+  }
+
   function showToast(text) {
     const stack = document.getElementById('toast-stack');
     if (!stack || !text) return;
@@ -36,7 +41,7 @@ export function initHud(hostEl, callbacks = {}) {
     }
     const t = el('div', { className: 'toast', text });
     stack.appendChild(t);
-    window.setTimeout(() => t.remove(), 3000);
+    window.setTimeout(() => t.remove(), 3400);
   }
 
   function render() {
@@ -173,5 +178,5 @@ export function initHud(hostEl, callbacks = {}) {
     if (hostEl) hostEl.hidden = true;
   }
 
-  return { setRoom, render, hide, showToast };
+  return { setRoom, render, hide, showToast, clearToasts };
 }
