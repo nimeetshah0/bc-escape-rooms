@@ -1,11 +1,12 @@
 /* =====================================================================
-   Mystery Manor Escape — Blue Prince Architectural HUD & Satchel Bar
-   Minimal cobalt-and-brass plaques: DAY N · WING CODE · FLOORPLAN ·
-   JOURNAL (N) · HINT · VOICE · SOUND · GROWN-UPS
+   Mystery Manor — Authentic Blue Prince HUD Resource Strip & Satchel
+   Top Left:  DAY N · 👣 Steps · 🔑 Keys · 💎 Gems · 🪙 Coins
+   Top Right: MAP · NOTES (N) · HINT · VOICE · SOUND · ☕
+   Bottom:    Current Room Code/Title + Permanent Tools Satchel
    ===================================================================== */
 
-import { BLUEPRINT_META } from '../data/manorBlueprint.js';
 import { getState } from '../state/gameState.js';
+import { getCurrentRoom } from '../data/mansionEngine.js';
 import { playSound } from '../audio/sound.js';
 
 function el(tag, attrs = {}, children = []) {
@@ -24,9 +25,7 @@ function el(tag, attrs = {}, children = []) {
 }
 
 export function initHud(hostEl, callbacks = {}) {
-  let activeRoom = null;
-  let roomRun = null;
-  let getRuntime = () => ({ inventory: [], solvedIds: new Set(), discoveredClues: [], selectedItemId: null });
+  let getDayState = () => null;
 
   function clearToasts() {
     const stack = document.getElementById('toast-stack');
@@ -36,145 +35,74 @@ export function initHud(hostEl, callbacks = {}) {
   function showToast(text) {
     const stack = document.getElementById('toast-stack');
     if (!stack || !text) return;
-    while (stack.children.length >= 2) {
-      stack.firstElementChild?.remove();
-    }
+    while (stack.children.length >= 2) stack.firstElementChild?.remove();
     const t = el('div', { className: 'toast', text });
     stack.appendChild(t);
-    window.setTimeout(() => t.remove(), 3400);
+    window.setTimeout(() => t.remove(), 3600);
   }
 
   function render() {
-    if (!hostEl || !activeRoom) return;
+    if (!hostEl) return;
     const state = getState();
-    const rt = getRuntime();
-    const total = activeRoom.artifacts.length;
-    const solvedCount = rt.solvedIds?.size || 0;
-    const hasMasterKey = roomRun ? rt.inventory.includes(roomRun.masterKeyId) : false;
-    const meta = BLUEPRINT_META[activeRoom.id] || { code: 'RM' };
+    const ds = getDayState();
+    if (!ds) return;
+    const cur = getCurrentRoom(ds);
 
     hostEl.textContent = '';
 
-    const roomsBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: '⌂ Estate' });
-    roomsBtn.addEventListener('click', () => {
-      playSound('tap');
-      callbacks.onOpenHub?.();
-    });
+    const estateBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: '⌂' });
+    estateBtn.setAttribute('aria-label', 'Return to Title');
+    estateBtn.addEventListener('click', () => { playSound('tap'); callbacks.onOpenHub?.(); });
 
-    const floorplanBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: '🗺 Blueprint' });
-    floorplanBtn.addEventListener('click', () => {
-      playSound('tap');
-      callbacks.onOpenFloorplan?.();
-    });
+    const resStrip = el('div', { className: 'hud-pill res-strip' }, [
+      el('span', { className: 'res-chip is-day', text: `D${ds.dayNumber}` }),
+      el('span', { className: `res-chip${ds.steps <= 8 ? ' is-low' : ''}`, text: `👣${ds.steps}` }),
+      el('span', { className: 'res-chip', text: `🔑${ds.keys}` }),
+      el('span', { className: 'res-chip', text: `💎${ds.gems}` }),
+      el('span', { className: 'res-chip', text: `🪙${ds.coins}¢` }),
+    ]);
 
-    const progressPill = el('span', {
-      className: `hud-pill${hasMasterKey ? ' is-ready' : ''}`,
-      text: hasMasterKey
-        ? `DAY ${state.dayNumber || 1} · ${meta.code} · KEY READY`
-        : `DAY ${state.dayNumber || 1} · ${meta.code} · ${solvedCount}/${total}`,
-    });
+    const mapBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: '🗺 MAP' });
+    mapBtn.addEventListener('click', () => { playSound('tap'); callbacks.onOpenMap?.(); });
 
-    const journalBtn = el('button', {
-      type: 'button',
-      className: 'ui-btn ui-btn-sm',
-      text: `Journal (${rt.discoveredClues.length})`,
-    });
-    journalBtn.addEventListener('click', () => {
-      playSound('tap');
-      callbacks.onOpenJournal?.();
-    });
+    const noteCount = (state.permanentNotes || []).length;
+    const notesBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: `📓 ${noteCount}` });
+    notesBtn.setAttribute('aria-label', `Notebook (${noteCount} notes)`);
+    notesBtn.addEventListener('click', () => { playSound('tap'); callbacks.onOpenNotes?.(); });
 
-    const hintBtn = el('button', {
-      type: 'button',
-      className: 'ui-btn ui-btn-sm',
-      title: 'Point toward the next clue or item',
-      text: hasMasterKey ? 'Door →' : 'Hint',
-    });
-    hintBtn.addEventListener('click', () => {
-      playSound('tap');
-      callbacks.onGuideNext?.();
-    });
+    const hintBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: 'Hint' });
+    hintBtn.addEventListener('click', () => { playSound('tap'); callbacks.onGuideNext?.(); });
 
     const voiceMuted = Boolean(state.narrationMuted);
-    const voiceBtn = el('button', {
-      type: 'button',
-      className: 'ui-btn ui-btn-sm',
-      'aria-pressed': String(!voiceMuted),
-      text: voiceMuted ? 'Voice Off' : 'Voice',
-    });
-    voiceBtn.addEventListener('click', () => {
-      callbacks.onToggleNarration?.();
-      render();
-    });
-
-    const soundBtn = el('button', {
-      type: 'button',
-      className: 'ui-btn ui-btn-sm',
-      'aria-pressed': String(!state.muted),
-      'aria-label': state.muted ? 'Unmute sound effects' : 'Mute sound effects',
-      text: state.muted ? 'Muted' : '🔊',
-    });
-    soundBtn.addEventListener('click', () => {
-      callbacks.onToggleSound?.();
-      render();
-    });
+    const voiceBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: voiceMuted ? '🔇' : '🗣️' });
+    voiceBtn.setAttribute('aria-label', voiceMuted ? 'Turn voice on' : 'Mute voice');
+    voiceBtn.addEventListener('click', () => { callbacks.onToggleNarration?.(); render(); });
 
     const parentBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: '☕' });
     parentBtn.setAttribute('aria-label', 'Grown-Ups Corner');
-    parentBtn.addEventListener('click', () => {
-      playSound('tap');
-      callbacks.onOpenParent?.();
-    });
+    parentBtn.addEventListener('click', () => { playSound('tap'); callbacks.onOpenParent?.(); });
 
     const topRow = el('div', { className: 'hud-row' }, [
-      el('div', { className: 'hud-group' }, [roomsBtn, floorplanBtn, progressPill]),
-      el('div', { className: 'hud-group' }, [journalBtn, hintBtn, voiceBtn, soundBtn, parentBtn]),
+      el('div', { className: 'hud-group' }, [estateBtn, resStrip]),
+      el('div', { className: 'hud-group' }, [mapBtn, notesBtn, hintBtn, voiceBtn, parentBtn]),
     ]);
 
-    const invItems = rt.inventory || [];
-    const selectedId = rt.selectedItemId;
-    const invSlots = [];
+    const tools = [];
+    tools.push(el('span', { className: 'satchel-room', text: `${cur?.code || 'E-00'} · ${(cur?.title || 'Entrance Hall').toUpperCase()}` }));
+    if (ds.tools?.magnifier) tools.push(el('span', { className: 'satchel-tool', text: '🔍 Lens' }));
+    if (ds.tools?.room46Key) tools.push(el('span', { className: 'satchel-tool is-gold', text: '👑 Room 46 Key' }));
+    if (ds.levers?.south) tools.push(el('span', { className: 'satchel-tool is-ok', text: 'S-Gate Open' }));
+    if (ds.levers?.side) tools.push(el('span', { className: 'satchel-tool is-ok', text: 'E/W-Gate Open' }));
 
-    if (invItems.length === 0) {
-      invSlots.push(el('span', { className: 'inv-empty', text: 'SATCHEL EMPTY — INSPECT THE ROOM' }));
-    } else {
-      invItems.forEach((itemId) => {
-        const spec = roomRun?.items?.[itemId] || { emoji: '📦', name: itemId };
-        const isSel = selectedId === itemId;
-        const btn = el('button', {
-          type: 'button',
-          className: `inv-item-btn${spec.isMasterKey ? ' is-key-ready' : ''}${isSel ? ' is-selected' : ''}`,
-          'aria-pressed': String(isSel),
-          title: spec.name,
-        }, [
-          el('span', { className: 'inv-item-emoji', text: spec.emoji }),
-          el('span', { className: 'inv-item-name', text: spec.name }),
-        ]);
-        btn.addEventListener('click', () => {
-          playSound('tap');
-          callbacks.onSelectItem?.(isSel ? null : itemId);
-        });
-        invSlots.push(btn);
-      });
-    }
+    const bottomWrap = el('div', { className: 'hud-bottom' }, [
+      el('div', { className: 'inventory-bar', 'aria-label': 'Current wing and tools' }, tools),
+    ]);
 
-    const invBar = el('div', { className: 'inventory-bar', 'aria-label': 'Collected items satchel' }, invSlots);
-
-    const holdingChip = selectedId && roomRun?.items?.[selectedId]
-      ? el('div', {
-          className: 'holding-chip',
-          text: `HOLDING: ${roomRun.items[selectedId].emoji} ${roomRun.items[selectedId].name.toUpperCase()}`,
-        })
-      : null;
-
-    const bottomWrap = el('div', { className: 'hud-bottom' }, [holdingChip, invBar].filter(Boolean));
     hostEl.append(topRow, bottomWrap);
   }
 
-  function setRoom(room, run, runtimeGetter) {
-    activeRoom = room;
-    roomRun = run;
-    if (runtimeGetter) getRuntime = runtimeGetter;
+  function bind(dayStateGetter) {
+    getDayState = dayStateGetter;
     render();
     if (hostEl) hostEl.hidden = false;
   }
@@ -183,5 +111,5 @@ export function initHud(hostEl, callbacks = {}) {
     if (hostEl) hostEl.hidden = true;
   }
 
-  return { setRoom, render, hide, showToast, clearToasts };
+  return { bind, render, hide, showToast, clearToasts };
 }

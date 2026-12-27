@@ -1,12 +1,9 @@
 /* =====================================================================
-   Mystery Manor Escape — Blue Prince Architectural Blueprint Hub
-   Deep cobalt blueprint table + serif estate typography + Draft CTA
+   Mystery Manor — Blue Prince Estate Entrance Title Screen
+   Invites the player directly into the shifting 5×5 manor on Day N!
    ===================================================================== */
 
-import { ESCAPE_ROOMS } from '../data/rooms.js';
-import { MANOR_STORY, getRoomStory } from '../data/stories.js';
-import { BLUEPRINT_META } from '../data/manorBlueprint.js';
-import { getState, setOption, getDailyAtticCompletedToday } from '../state/gameState.js';
+import { getState, setOption } from '../state/gameState.js';
 import { playSound } from '../audio/sound.js';
 
 function el(tag, attrs = {}, children = []) {
@@ -24,116 +21,71 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
-export function initRoomHub(hostEl, { onEnterRoom, onOpenDrafting, onOpenParent } = {}) {
+export function initRoomHub(hostEl, { onStartDay, onOpenParent } = {}) {
   function render() {
     if (!hostEl) return;
     hostEl.textContent = '';
-    const state = getState();
-    const dayNum = state.dayNumber || 1;
-    const dailyDone = getDailyAtticCompletedToday();
+    const s = getState();
+    const dayNum = s.dayNumber || 1;
 
     const g2Btn = el('button', {
       type: 'button',
-      className: `ui-btn ui-btn-sm${state.gradeMode === 2 ? ' ui-btn-primary' : ''}`,
+      className: `ui-btn ui-btn-sm${s.gradeMode === 2 ? ' ui-btn-primary' : ''}`,
       text: 'Grade 2',
     });
-    g2Btn.addEventListener('click', () => {
-      playSound('tap');
-      setOption('gradeMode', 2);
-      render();
-    });
+    g2Btn.addEventListener('click', () => { playSound('tap'); setOption('gradeMode', 2); render(); });
 
     const g3Btn = el('button', {
       type: 'button',
-      className: `ui-btn ui-btn-sm${state.gradeMode === 3 ? ' ui-btn-primary' : ''}`,
+      className: `ui-btn ui-btn-sm${s.gradeMode === 3 ? ' ui-btn-primary' : ''}`,
       text: 'Grade 3',
     });
-    g3Btn.addEventListener('click', () => {
-      playSound('tap');
-      setOption('gradeMode', 3);
-      render();
-    });
+    g3Btn.addEventListener('click', () => { playSound('tap'); setOption('gradeMode', 3); render(); });
 
-    const parentBtn = el('button', {
-      type: 'button',
-      className: 'ui-btn ui-btn-sm',
-      text: '☕ Grown-Ups',
-    });
-    parentBtn.addEventListener('click', () => {
-      playSound('tap');
-      onOpenParent?.();
-    });
+    const parentBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: '☕ Grown-Ups' });
+    parentBtn.addEventListener('click', () => { playSound('tap'); onOpenParent?.(); });
 
-    const head = el('div', { className: 'hub-head' }, [
+    const topRow = el('div', { className: 'hub-head' }, [
       el('div', {}, [
-        el('div', { className: 'bp-eyebrow', text: `MYSTERY MANOR ESTATE · DAY ${dayNum}` }),
-        el('h1', { className: 'hub-title', text: MANOR_STORY.title }),
-        el('p', { className: 'hub-sub', text: MANOR_STORY.subtitle }),
+        el('div', { className: 'bp-eyebrow', text: `MYSTERY MANOR ESTATE  ·  DAY ${dayNum}` }),
+        el('h1', { className: 'hub-title', text: 'The Secret of Room 46' }),
       ]),
       el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;' }, [g2Btn, g3Btn, parentBtn]),
     ]);
 
-    const draftBtn = el('button', {
-      type: 'button',
-      className: 'ui-btn ui-btn-gold draft-hero-btn',
-      text: `✦ DRAFT TODAY'S MANOR (DAY ${dayNum}) →`,
-    });
-    draftBtn.addEventListener('click', () => {
-      playSound('draft');
-      hide();
-      onOpenDrafting?.();
-    });
-
-    const grid = el('div', { className: 'room-grid' });
-    for (const room of ESCAPE_ROOMS) {
-      const rec = state.roomsCompleted?.[room.id] || { wins: 0, bestSec: null };
-      const hasTrophy = state.trophies.includes(room.trophyId);
-      const story = getRoomStory(room.id);
-      const metaBp = BLUEPRINT_META[room.id] || BLUEPRINT_META.bakery;
-
-      const meta = [
-        el('span', { className: 'bp-code-tag', style: `background:${metaBp.badgeBg};`, text: metaBp.code }),
-        el('span', { className: 'meta-chip', text: `${story.characterEmoji} ${story.characterName}` }),
-        el('span', { className: 'meta-chip is-gold', text: room.subjectLabel }),
-      ];
-      if (hasTrophy) {
-        meta.push(el('span', { className: 'meta-chip is-gold', text: `✓ ×${rec.wins}` }));
-      }
-      if (room.isDailyAllSix && dailyDone) {
-        meta.push(el('span', { className: 'meta-chip is-gold', text: 'Sealed Today' }));
-      }
-
-      const playBtn = el('button', {
-        type: 'button',
-        className: `ui-btn ${room.isDailyAllSix ? 'ui-btn-gold' : 'ui-btn-primary'}`,
-        style: 'width:100%;margin-top:4px;',
-        text: `ENTER ${metaBp.code} · ${room.shortTitle.toUpperCase()}`,
-      });
-      playBtn.addEventListener('click', () => {
-        playSound('draft');
-        hide();
-        onEnterRoom?.(room.id);
-      });
-
-      grid.appendChild(
-        el('article', {
-          className: `room-tile${room.isDailyAllSix ? ' is-daily' : ''}`,
-          style: `border-top:4px solid ${metaBp.colorHex};`,
-        }, [
-          el('div', { className: 'room-tile-title', text: `${room.title}` }),
-          el('p', { className: 'room-tile-desc', text: room.description }),
-          el('div', { className: 'room-meta' }, meta),
-          playBtn,
-        ])
-      );
-    }
-
-    const foot = el('div', { className: 'hub-foot' }, [
-      el('span', { text: `SEALS COLLECTED: ${state.trophies.length}/4  ·  PUZZLES SOLVED: ${state.totalSolved}` }),
-      el('span', { text: 'BLUEPRINT EDITION · COZY & IPAD FRIENDLY' }),
+    const letter = el('div', { className: 'mural-card', style: 'text-align:left;' }, [
+      el('div', { className: 'mural-title', text: "📜 GRANDMA CLARA'S ESTATE WILL" }),
+      el('p', {
+        className: 'story-body',
+        style: 'margin:0;',
+        text: 'Every morning the rooms of this 5×5 manor shift. Open closed doors to draft 1 of 3 room blueprints behind them, manage your Steps, Keys, Gems & Coins, uncover hidden levers to unseal the Antechamber, and find the secret 26th chamber — Room 46.',
+      }),
     ]);
 
-    hostEl.appendChild(el('div', { className: 'hub-card' }, [head, draftBtn, grid, foot]));
+    const pillars = el('div', { className: 'hub-pillars' }, [
+      el('div', { className: 'hub-pillar-chip', text: '🚪 Draft Rooms Behind Doors' }),
+      el('div', { className: 'hub-pillar-chip', text: '👣 Manage Steps, Keys & Gems' }),
+      el('div', { className: 'hub-pillar-chip', text: '🎯 Dartboard & 3-Box Parlor' }),
+      el('div', { className: 'hub-pillar-chip', text: '🔧 Pull Cross-Room Levers' }),
+    ]);
+
+    const startBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-gold draft-hero-btn',
+      text: `✦ ENTER ENTRANCE HALL · BEGIN DAY ${dayNum} →`,
+    });
+    startBtn.addEventListener('click', () => {
+      playSound('draft');
+      hide();
+      onStartDay?.();
+    });
+
+    const foot = el('div', { className: 'hub-foot' }, [
+      el('span', { text: `ROOM 46 DISCOVERIES: ${s.room46Wins || 0}  ·  NOTES SAVED: ${(s.permanentNotes || []).length}  ·  BC PUZZLES: ${s.totalSolved}` }),
+      el('span', { text: 'BLUE PRINCE EDITION · IPAD FRIENDLY' }),
+    ]);
+
+    hostEl.appendChild(el('div', { className: 'hub-card', style: 'max-width:720px;' }, [topRow, letter, pillars, startBtn, foot]));
   }
 
   function show() {

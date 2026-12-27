@@ -40,6 +40,10 @@ export function createDefaultState() {
     seenPrompts: [],
     trophies: [],
     totalSolved: 0,
+    permanentNotes: [],
+    permanentStepsBonus: 0,
+    permanentKeysBonus: 0,
+    room46Wins: 0,
   };
 }
 
@@ -84,6 +88,13 @@ export function normalizeState(parsed) {
     ? [...new Set(parsed.trophies.filter((t) => typeof t === 'string' && t))]
     : [];
 
+  const permanentNotes = Array.isArray(parsed.permanentNotes)
+    ? parsed.permanentNotes.filter((n) => n && typeof n.id === 'string' && typeof n.title === 'string').slice(-60)
+    : [];
+  const permanentStepsBonus = Math.max(0, Math.min(20, Math.round(Number(parsed.permanentStepsBonus) || 0)));
+  const permanentKeysBonus = Math.max(0, Math.min(3, Math.round(Number(parsed.permanentKeysBonus) || 0)));
+  const room46Wins = Math.max(0, Math.round(Number(parsed.room46Wins) || 0));
+
   return {
     gradeMode,
     dayNumber,
@@ -96,6 +107,10 @@ export function normalizeState(parsed) {
     seenPrompts,
     trophies,
     totalSolved: Math.max(0, Math.round(Number(parsed.totalSolved) || 0)),
+    permanentNotes,
+    permanentStepsBonus,
+    permanentKeysBonus,
+    room46Wins,
   };
 }
 
@@ -166,6 +181,32 @@ export function advanceDay() {
   _state.dayNumber = Math.max(1, Math.round(Number(_state.dayNumber) || 1)) + 1;
   notify('day-advanced');
   return _state.dayNumber;
+}
+
+export function recordPermanentNote(note) {
+  if (!note?.id || !note?.title) return false;
+  if (_state.permanentNotes.some((n) => n.id === note.id)) return false;
+  _state.permanentNotes.push({
+    id: String(note.id),
+    title: String(note.title),
+    author: String(note.author || 'Mystery Manor'),
+    body: String(note.body || ''),
+  });
+  notify('note-saved');
+  return true;
+}
+
+export function recordRoom46Reached() {
+  _state.room46Wins = (_state.room46Wins || 0) + 1;
+  if ((_state.permanentKeysBonus || 0) < 1) _state.permanentKeysBonus = 1;
+  if ((_state.permanentStepsBonus || 0) < 5) _state.permanentStepsBonus = 5;
+  if (!_state.trophies.includes('trophy_room46')) _state.trophies.push('trophy_room46');
+  notify('room46-reached');
+  return {
+    room46Wins: _state.room46Wins,
+    permanentKeysBonus: _state.permanentKeysBonus,
+    permanentStepsBonus: _state.permanentStepsBonus,
+  };
 }
 
 export function getSeenPrompts() {

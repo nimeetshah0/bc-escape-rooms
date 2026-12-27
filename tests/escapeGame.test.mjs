@@ -20,6 +20,21 @@ const {
   isRoom46Escaped,
 } = await import('../src/data/manorBlueprint.js');
 const {
+  rotateDoors,
+  createDayState,
+  inspectDoor,
+  getDoorDraftOptions,
+  draftAndEnterRoom,
+  moveThroughDoor,
+  pullAntechamberLever,
+  collectRoomPickup,
+  makeDartboardPuzzle,
+  makeParlorPuzzle,
+  verifyParlorPuzzle,
+  getCurrentRoom,
+} = await import('../src/data/mansionEngine.js');
+const { mulberry32 } = await import('../src/data/puzzleGenerator.js');
+const {
   generateRoomRun,
   canMakeWeight,
   tracePrismBeam,
@@ -33,6 +48,8 @@ const {
   recordRoomEscaped,
   getDailyAtticCompletedToday,
   advanceDay,
+  recordPermanentNote,
+  recordRoom46Reached,
   normalizeState,
   resetAll,
 } = await import('../src/state/gameState.js');
@@ -198,4 +215,70 @@ test('Blue Prince manor blueprint drafting progresses cleanly from Entrance Hall
   const nextDay = advanceDay();
   assert.equal(nextDay, 2);
   assert.equal(getState().dayNumber, 2);
+});
+
+test('5x5 mansion engine rotates doors cleanly, drafts rooms, unseals Antechamber, and enters Room 46', () => {
+  resetAll();
+  assert.deepEqual(rotateDoors(['N', 'S'], 'S').sort(), ['N', 'S']);
+  assert.deepEqual(rotateDoors(['N', 'S'], 'W').sort(), ['E', 'W']);
+  assert.deepEqual(rotateDoors(['N', 'E', 'S'], 'W').sort(), ['E', 'S', 'W']);
+
+  const ds = createDayState(1, getState(), 2, 4242);
+  assert.equal(getCurrentRoom(ds).templateId, 'entrance');
+  assert.equal(inspectDoor(ds, 'N').status, 'draft');
+
+  // Verify 3 choices returned with at least one FREE (0-Gem) blueprint
+  const opts = getDoorDraftOptions(ds, 'N');
+  assert.equal(opts.length, 3);
+  assert.ok(opts.some((o) => o.gemCost === 0), 'must always include a free room option');
+
+  // Draft straight north into (2,3) and step back to Entrance Hall
+  const r1 = draftAndEnterRoom(ds, 'N', 'corridor');
+  assert.equal(r1.col, 2);
+  assert.equal(r1.row, 3);
+  assert.equal(ds.steps, 39);
+  moveThroughDoor(ds, 'S');
+  assert.equal(getCurrentRoom(ds).templateId, 'entrance');
+  assert.equal(ds.steps, 38);
+
+  // Move right below Antechamber (2,1) and verify South gate is SEALED until lever pulled
+  const n1 = draftAndEnterRoom(ds, 'N', 'corridor'); // already at (2,3)? overwrite directly for test
+  void n1;
+  ds.currentCoord = { col: 2, row: 1 };
+  ds.grid[1][2] = { templateId: 'corridor', code: 'H-01', title: 'Grand Hallway', col: 2, row: 1, doors: ['N', 'E', 'S', 'W'], lockedDoors: [], pickups: [] };
+  assert.equal(inspectDoor(ds, 'N').status, 'antechamber_sealed');
+
+  // Pull South Lever and verify Antechamber opens -> collect Room 46 Key -> enter Room 46!
+  assert.equal(pullAntechamberLever(ds, 'south'), true);
+  assert.equal(inspectDoor(ds, 'N').status, 'open');
+  const ante = moveThroughDoor(ds, 'N');
+  assert.equal(ante.templateId, 'antechamber');
+  assert.equal(inspectDoor(ds, 'N').status, 'blocked');
+  collectRoomPickup(ds, ante, 'rm46_key');
+  assert.equal(inspectDoor(ds, 'N').status, 'room46_ready');
+  const rm46 = moveThroughDoor(ds, 'N');
+  assert.equal(rm46.templateId, 'room46');
+
+  // Verify permanent Note & Room 46 bonus survive Day reset!
+  recordPermanentNote({ id: 'n_test', title: 'Clue', author: 'Clara', body: 'Test note' });
+  recordRoom46Reached();
+  const d2 = advanceDay();
+  assert.equal(d2, 2);
+  const ds2 = createDayState(d2, getState(), 2, 999);
+  assert.equal(ds2.steps, 45); // +5 permanent steps!
+  assert.equal(ds2.keys, 2);   // +1 permanent key!
+  assert.equal(getState().permanentNotes.length, 1);
+});
+
+test('Dartboard and Three-Box Parlor puzzles generate cleanly across 30 seeds & both grades', () => {
+  for (const grade of [2, 3]) {
+    for (let s = 1; s <= 15; s++) {
+      const rng = mulberry32(s * 131 + grade);
+      const db = makeDartboardPuzzle(rng, grade);
+      assert.equal(db.rounds.length, 2);
+      db.rounds.forEach((r) => assert.ok(Number.isInteger(r.answer) && r.answer >= 1));
+      const parlor = makeParlorPuzzle(rng, grade);
+      assert.equal(verifyParlorPuzzle(parlor), true, `parlor invalid for g${grade} s${s}`);
+    }
+  }
 });

@@ -17,6 +17,9 @@ import { mountSlidingShelf } from './workbenches/slidingShelf.js';
 import { mountCipherWheel } from './workbenches/cipherWheel.js';
 import { mountPrismBeam } from './workbenches/prismBeam.js';
 import { mountChimeRack } from './workbenches/chimeRack.js';
+import { mountDartboard } from './workbenches/dartboard.js';
+import { mountParlorBoxes } from './workbenches/parlorBoxes.js';
+import { mountCommissaryShop } from './workbenches/commissaryShop.js';
 
 const PILLAR_MAP = new Map(CURRICULUM_PILLARS.map((p) => [p.id, p]));
 
@@ -29,6 +32,9 @@ const MOUNTERS = {
   cipherWheel: mountCipherWheel,
   prismBeam: mountPrismBeam,
   chimeRack: mountChimeRack,
+  dartboard: mountDartboard,
+  parlorBoxes: mountParlorBoxes,
+  commissaryShop: mountCommissaryShop,
 };
 
 function el(tag, attrs = {}, children = []) {
@@ -169,6 +175,8 @@ export function initPuzzleInspector(hostEl, { onSolved, onClose, onInsertItem, o
       if (mountFn) {
         mountFn(body, activeWb, {
           clues: activeCtx?.clues || [],
+          onBuyItem: activeCtx?.onBuyItem,
+          getCoins: activeCtx?.getCoins,
           onSolved() {
             solvedFlag = true;
             const art = activeArtifact;
@@ -294,9 +302,38 @@ export function initPuzzleInspector(hostEl, { onSolved, onClose, onInsertItem, o
     renderClueView();
   }
 
+  function openNoteView(noteSpec) {
+    mode = 'clue';
+    activeProp = null;
+    activeArtifact = null;
+    activeWb = null;
+    activeCtx = {};
+    hostEl.textContent = '';
+
+    const head = el('div', { className: 'inspector-head' }, [
+      el('div', { style: 'display:grid;gap:4px;' }, [
+        el('span', { className: 'subject-tag', text: '📜 PERMANENT ESTATE NOTE' }),
+        el('div', { style: 'font-weight:900;font-size:1.18rem;font-family:var(--font-serif);', text: noteSpec.title }),
+      ]),
+      makeCloseBtn(),
+    ]);
+
+    const body = el('div', { className: 'clue-viewer-body' }, [
+      el('div', { className: 'mural-card' }, [
+        el('div', { className: 'mural-title', text: `— ${noteSpec.author || 'Mystery Manor'}` }),
+        el('p', { className: 'story-body', style: 'margin:0;text-align:left;', text: noteSpec.body }),
+      ]),
+      el('div', { className: 'inspector-why', text: '📓 Saved permanently to your Detective Notebook across all Days!' }),
+    ]);
+
+    hostEl.appendChild(el('div', { className: 'inspector-card', role: 'region', 'aria-label': noteSpec.title }, [head, body]));
+    hostEl.hidden = false;
+  }
+
   return {
     openWorkbench,
     openClueView,
+    openNoteView,
     close,
     isOpen: () => Boolean(mode),
   };

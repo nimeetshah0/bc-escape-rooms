@@ -1777,3 +1777,266 @@ button.bp-cell { cursor: pointer; }
   font-size: 0.86rem;
   color: #4f4134;
 }
+
+/* =====================================================================
+   Authentic Blue Prince 5×5 Blueprint Grid, Resource Strip,
+   Dartboard, Three-Box Parlor & Manor Commissary Styles
+   ===================================================================== */
+
+.res-strip {
+  gap: 10px;
+  padding: 0 12px;
+}
+
+.res-chip {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.res-chip.is-day { color: #fde68a; }
+.res-chip.is-low { color: #fca5a5; }
+
+.satchel-room {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #f6eedc;
+  letter-spacing: 0.08em;
+  padding: 4px 8px;
+}
+
+.satchel-tool {
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fef3c7;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.satchel-tool.is-gold { background: #b45309; color: #fef9c3; }
+.satchel-tool.is-ok { background: #065f46; color: #d1fae5; }
+
+.hub-pillars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.hub-pillar-chip {
+  padding: 10px;
+  border-radius: 6px;
+  background: #0f2752;
+  color: #f6eedc;
+  border: 1.5px solid var(--brass);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+/* 5×5 Architectural Blueprint Grid */
+.draft-body-5x5 {
+  display: grid;
+  grid-template-columns: 270px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 780px) {
+  .draft-body-5x5 { grid-template-columns: 1fr; }
+}
+
+.bp-rm46-cap {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: #fde047;
+  text-align: center;
+  letter-spacing: 0.08em;
+}
+
+.bp-5x5-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.bp-tile {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 3px;
+  border: 1px dashed rgba(186, 214, 255, 0.3);
+  background: rgba(12, 31, 66, 0.6);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  color: rgba(226, 238, 255, 0.8);
+}
+
+.bp-tile.is-filled {
+  border-style: solid;
+  border-color: #93c5fd;
+  background: rgba(30, 58, 138, 0.85);
+}
+
+.bp-tile.is-ent {
+  border-color: #d4a24c;
+  background: #2c2015;
+}
+
+.bp-tile.is-ante {
+  border-color: #fde047;
+  background: #3f2814;
+}
+
+.bp-tile.is-player {
+  box-shadow: 0 0 0 2px #fde047, inset 0 0 8px rgba(253, 224, 71, 0.45);
+  z-index: 2;
+}
+
+.bp-tile.is-target {
+  border: 2px dashed #fde047;
+  background: rgba(253, 224, 71, 0.16);
+}
+
+.bp-tile-code { font-weight: 900; }
+
+.bp-notch {
+  position: absolute;
+  background: #fde047;
+}
+.bp-notch.n { top: -2px; left: 50%; width: 10px; height: 3px; transform: translateX(-50%); }
+.bp-notch.s { bottom: -2px; left: 50%; width: 10px; height: 3px; transform: translateX(-50%); }
+.bp-notch.e { right: -2px; top: 50%; width: 3px; height: 10px; transform: translateY(-50%); }
+.bp-notch.w { left: -2px; top: 50%; width: 3px; height: 10px; transform: translateY(-50%); }
+
+.bp-lever-status {
+  display: grid;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: #e2eeff;
+  padding-top: 4px;
+  border-top: 1px solid rgba(186, 214, 255, 0.2);
+}
+
+.bp-cost-tag {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.bp-cost-tag.is-gem {
+  background: #dbeafe;
+  color: #1e3a8a;
+}
+
+.bp-card.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Billiard Dartboard */
+.dart-legend {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dart-leg-chip {
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 900;
+  color: #ffffff;
+}
+.dart-leg-chip.is-blue { background: #2563eb; }
+.dart-leg-chip.is-gold { background: #d97706; }
+.dart-leg-chip.is-rose { background: #db2777; }
+
+.dartboard-svg { width: 176px; height: 176px; display: block; }
+
+.dart-num-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+
+.dart-num-btn {
+  min-height: 38px;
+  border-radius: 6px;
+  border: 1.5px solid var(--brass);
+  background: #0f2752;
+  color: #f6eedc;
+  font: 900 0.88rem/1 var(--font-mono);
+  cursor: pointer;
+}
+
+/* Three-Box Parlor */
+.parlor-boxes-row {
+  display: grid;
+  gap: 8px;
+}
+
+.parlor-box-card {
+  padding: 12px;
+  border-radius: 8px;
+  border: 2px solid var(--brass);
+  text-align: left;
+  cursor: pointer;
+  display: grid;
+  gap: 5px;
+}
+
+.parlor-box-card.box-blue { background: #1e3a8a; color: #f6eedc; }
+.parlor-box-card.box-white { background: #faf6ed; color: #1e293b; }
+.parlor-box-card.box-black { background: #1e2430; color: #f6eedc; }
+.parlor-box-card.is-wrong { opacity: 0.55; border-color: #dc2626; }
+.parlor-box-card.is-right { border-color: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.45); }
+
+.parlor-box-head { font-family: var(--font-serif); font-weight: 900; font-size: 1rem; }
+.parlor-box-quote { margin: 0; font-family: var(--font-serif); font-size: 0.88rem; line-height: 1.32; }
+.parlor-box-cta { font-family: var(--font-mono); font-size: 0.7rem; font-weight: 900; letter-spacing: 0.08em; color: #fde68a; }
+.parlor-box-card.box-white .parlor-box-cta { color: #7c4a12; }
+
+/* Manor Commissary Shop */
+.shop-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.shop-item-btn {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 2px solid var(--brass);
+  background: #fbf6ea;
+  color: #1e293b;
+  font-family: var(--font-serif);
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.shop-item-btn.is-cant-afford { opacity: 0.5; cursor: not-allowed; }
+.shop-item-emoji { font-size: 1.4rem; }
+.shop-item-cost {
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #163366;
+  color: #fde68a;
+}
