@@ -1,35 +1,46 @@
 /* =====================================================================
-   Mystery Manor Escape — Sunlit 3D Room, Environmental Props & Hydrator
-   Builds warm wood floors, paneled walls, sunlit windows, swinging Escape
-   Door (arch torus cleaned up!), Blender artifacts WITHOUT giant neon
-   billboards, and 7 tactile animated environmental props:
-     - Sliding wall painting (reveals recessed mural clue behind it!)
-     - Peelable rug corner (reveals hidden 3D collectible underneath!)
-     - Slideable wooden crate/planter (updates collider, reveals tile/item!)
-     - Hinged double-door cupboard (swings open, reveals shelf items!)
-     - Working 3D analog wall clock (live hands = safe dial #1!)
-     - Dynamic 3D chalkboard (crisp live equations/rules!)
-     - BC Explorer Wall Map (invisible-ink trail lights up with magnifier!)
+   Mystery Manor Escape — Hyperrealistic Living 3D Room Builder
+   - Procedural PBR hardwood (map/bump/roughness), Venetian plaster walls
+     with baked GI/AO, recessed wood wainscoting & woven rugs
+   - Real-time shadows on ALL Blender artifacts & furniture + dirty-flag
+     shadow refresh callback for silky-smooth old-iPad performance
+   - Recessed sunlit windows with exterior vista panoramas, glossy glass,
+     angled volumetric god-rays & sunlit 4-pane floor patches
+   - Grounded radial contact AO shadows beneath furniture & pedestals
+   - Living room animations: swaying brass lanterns, swinging clock
+     pendulum + ticking second hand, bakery steam wisps, library
+     fireflies, fluttering 3D butterflies & attic brass mobile!
    ===================================================================== */
 
 import * as THREE from 'three';
 import { createSafePBRMaterial } from '../utils/device.js';
 import { loadGLB, createBoundPart, stripBlenderSuffix } from '../assets/modelLoader.js';
+import {
+  createHardwoodPBR,
+  createPlasterWallPBR,
+  createWainscotPBR,
+  createWovenRugPBR,
+  createContactShadowTexture,
+  createSunbeamRayTexture,
+  createWindowPatchTexture,
+  createExteriorVistaTexture,
+} from './pbrTextures.js';
 
-function hydrateGroundedPart(gltf, partName, { hideDoorArch = false } = {}) {
+function hydrateGroundedPart(gltf, partName) {
   if (!gltf?.scene) return null;
-  const part = createBoundPart(gltf, partName, null, { castShadow: false, receiveShadow: false });
+  const part = createBoundPart(gltf, partName, null, { castShadow: true, receiveShadow: true });
   if (!part) return null;
 
-  if (hideDoorArch) {
-    part.traverse((child) => {
-      if (!child.isMesh) return;
-      const n = String(child.name || '').toLowerCase();
-      if (n.includes('arch_trim') || n.includes('torus')) {
-        child.visible = false;
-      }
+  // Boost IBL reflection response on brass, enamel, wood & glass materials
+  part.traverse((child) => {
+    if (!child.isMesh) return;
+    child.castShadow = true;
+    child.receiveShadow = true;
+    const mats = Array.isArray(child.material) ? child.material : [child.material];
+    mats.forEach((m) => {
+      if (m && 'envMapIntensity' in m) m.envMapIntensity = 1.18;
     });
-  }
+  });
 
   let sourceNode = null;
   gltf.scene.traverse((obj) => {
@@ -52,31 +63,6 @@ function hydrateGroundedPart(gltf, partName, { hideDoorArch = false } = {}) {
     part.position.y -= box.min.y;
   }
   return wrap;
-}
-
-function makeWoodFloorTexture(colorA, colorB) {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = colorA;
-  ctx.fillRect(0, 0, 512, 512);
-  const plankH = 64;
-  for (let y = 0; y < 512; y += plankH) {
-    ctx.fillStyle = (y / plankH) % 2 === 0 ? colorA : colorB;
-    ctx.fillRect(0, y, 512, plankH - 3);
-    ctx.fillStyle = 'rgba(55, 30, 15, 0.22)';
-    ctx.fillRect(0, y + plankH - 3, 512, 3);
-    const offset = ((y / plankH) % 2) * 128;
-    for (let x = offset; x < 512; x += 256) {
-      ctx.fillRect(x, y, 3, plankH);
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 3);
-  return tex;
 }
 
 function makeTextPlaqueTexture(lines = [], opts = {}) {
@@ -118,12 +104,10 @@ function makePaintingArtTexture(accentHex = '#0d9488') {
   grad.addColorStop(1, '#86efac');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 360);
-  // Warm sun
   ctx.fillStyle = '#fde047';
   ctx.beginPath();
   ctx.arc(385, 92, 46, 0, Math.PI * 2);
   ctx.fill();
-  // Cozy hills
   ctx.fillStyle = accentHex;
   ctx.beginPath();
   ctx.moveTo(0, 290);
@@ -135,8 +119,7 @@ function makePaintingArtTexture(accentHex = '#0d9488') {
   ctx.fill();
   ctx.fillStyle = '#15803d';
   ctx.fillRect(0, 292, 512, 68);
-  // Subtle brass corner hint
-  ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  ctx.fillStyle = 'rgba(255,255,255,0.68)';
   ctx.font = 'bold 26px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('←  ↔  →', 256, 332);
@@ -166,7 +149,6 @@ function makeClockFaceTexture(hour = 3) {
     const ang = ((n - 3) * Math.PI) / 6;
     ctx.fillText(String(n), 256 + Math.cos(ang) * 184, 256 + Math.sin(ang) * 184);
   }
-  // Hour hand
   const hAng = ((hour % 12) - 3) * (Math.PI / 6);
   ctx.strokeStyle = '#78350f';
   ctx.lineWidth = 16;
@@ -175,14 +157,12 @@ function makeClockFaceTexture(hour = 3) {
   ctx.moveTo(256, 256);
   ctx.lineTo(256 + Math.cos(hAng) * 116, 256 + Math.sin(hAng) * 116);
   ctx.stroke();
-  // Minute hand at 12
   ctx.strokeStyle = '#0f766e';
   ctx.lineWidth = 10;
   ctx.beginPath();
   ctx.moveTo(256, 256);
   ctx.lineTo(256, 98);
   ctx.stroke();
-  // Brass center cap
   ctx.fillStyle = '#d97706';
   ctx.beginPath();
   ctx.arc(256, 256, 16, 0, Math.PI * 2);
@@ -221,7 +201,6 @@ function drawWallMapCanvas(canvas, routeText, mapDigit, revealed) {
   ctx.lineWidth = 10;
   ctx.strokeRect(10, 10, 492, 320);
 
-  // Stylized BC coast & ocean
   ctx.fillStyle = '#93c5fd';
   ctx.fillRect(20, 20, 140, 300);
   ctx.fillStyle = '#86efac';
@@ -234,7 +213,6 @@ function drawWallMapCanvas(canvas, routeText, mapDigit, revealed) {
   ctx.closePath();
   ctx.fill();
 
-  // Simple mountains
   ctx.fillStyle = '#78716c';
   for (const [mx, my] of [[310, 140], [360, 195], [405, 120]]) {
     ctx.beginPath();
@@ -245,7 +223,6 @@ function drawWallMapCanvas(canvas, routeText, mapDigit, revealed) {
     ctx.fill();
   }
 
-  // Compass rose
   ctx.fillStyle = '#78350f';
   ctx.font = 'bold 20px system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -286,19 +263,20 @@ function makeMiniItemMesh(kind, trackGeo, trackMat) {
     color: 0xfacc15,
     emissive: 0xf59e0b,
     emissiveIntensity: 0.45,
-    metalness: 0.72,
-    roughness: 0.25,
+    metalness: 0.85,
+    roughness: 0.2,
+    envMapIntensity: 1.4,
   }));
   const tealMat = trackMat(createSafePBRMaterial(THREE, {
     color: 0x38bdf8,
     emissive: 0x0284c7,
     emissiveIntensity: 0.55,
-    metalness: 0.3,
-    roughness: 0.2,
+    metalness: 0.35,
+    roughness: 0.16,
+    envMapIntensity: 1.4,
   }));
   if (kind === 'coin_pouch') {
     const pouch = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.14, 12, 10)), trackMat(createSafePBRMaterial(THREE, { color: 0xb45309, roughness: 0.7 })));
-    pouch.scale.set(1, 0.9, 1);
     const coin = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 12)), goldMat);
     coin.position.set(0.08, 0.12, 0);
     coin.rotation.z = Math.PI / 2;
@@ -331,7 +309,7 @@ function makeMiniItemMesh(kind, trackGeo, trackMat) {
   return g;
 }
 
-export function buildEscapeRoom(scene, roomDef, roomRun) {
+export function buildEscapeRoom(scene, roomDef, roomRun, { onShadowsDirty } = {}) {
   const root = new THREE.Group();
   root.name = `EscapeRoom_${roomDef.id}`;
   scene.add(root);
@@ -352,29 +330,66 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
 
   let disposed = false;
 
-  // --- Floor ---
-  const floorTex = trackTex(makeWoodFloorTexture(pal.floorA, pal.floorB));
+  // --- Shared Contact AO Shadow Decal ---
+  const contactTex = trackTex(createContactShadowTexture(THREE));
+  const contactMat = trackMat(new THREE.MeshBasicMaterial({
+    map: contactTex,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+  }));
+  function addContactShadow(x, z, scale = 1.6) {
+    const s = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(scale, scale)), contactMat);
+    s.rotation.x = -Math.PI / 2;
+    s.position.set(x, 0.008, z);
+    root.add(s);
+    return s;
+  }
+
+  // --- Procedural PBR Hardwood Floor ---
+  const woodPBR = createHardwoodPBR(THREE, pal.floorA, pal.floorB);
+  trackTex(woodPBR.map);
+  trackTex(woodPBR.bumpMap);
+  trackTex(woodPBR.roughnessMap);
   const floorMat = trackMat(createSafePBRMaterial(THREE, {
-    map: floorTex,
-    roughness: 0.72,
-    metalness: 0.04,
+    map: woodPBR.map,
+    bumpMap: woodPBR.bumpMap,
+    bumpScale: 0.025,
+    roughnessMap: woodPBR.roughnessMap,
+    roughness: 0.65,
+    metalness: 0.08,
+    envMapIntensity: 0.85,
   }));
   const floor = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(W, D)), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   root.add(floor);
 
-  // --- Paneled Walls & Wainscoting ---
-  const wallMat = trackMat(createSafePBRMaterial(THREE, { color: pal.wallColor, roughness: 0.86 }));
-  const wainscotMat = trackMat(createSafePBRMaterial(THREE, { color: pal.wainscotColor, roughness: 0.68 }));
-  const trimMat = trackMat(createSafePBRMaterial(THREE, { color: pal.trimColor, roughness: 0.58 }));
-  const ceilingMat = trackMat(createSafePBRMaterial(THREE, { color: pal.ceilingColor, roughness: 0.92 }));
-  const windowGlowMat = trackMat(createSafePBRMaterial(THREE, {
-    color: pal.windowGlow,
-    emissive: pal.windowGlow,
-    emissiveIntensity: 0.85,
-    roughness: 0.2,
+  // --- Procedural PBR Plaster Walls & Recessed Wainscoting ---
+  const wallPBR = createPlasterWallPBR(THREE, pal.wallColor);
+  trackTex(wallPBR.map);
+  trackTex(wallPBR.bumpMap);
+  const wallMat = trackMat(createSafePBRMaterial(THREE, {
+    map: wallPBR.map,
+    bumpMap: wallPBR.bumpMap,
+    bumpScale: 0.015,
+    roughness: 0.88,
   }));
+
+  const wainscotPBR = createWainscotPBR(THREE, pal.wainscotColor);
+  trackTex(wainscotPBR.map);
+  trackTex(wainscotPBR.bumpMap);
+  const wainscotMat = trackMat(createSafePBRMaterial(THREE, {
+    map: wainscotPBR.map,
+    bumpMap: wainscotPBR.bumpMap,
+    bumpScale: 0.022,
+    roughness: 0.62,
+    envMapIntensity: 0.65,
+  }));
+
+  const trimMat = trackMat(createSafePBRMaterial(THREE, { color: pal.trimColor, roughness: 0.54, envMapIntensity: 0.72 }));
+  const brassMat = trackMat(createSafePBRMaterial(THREE, { color: 0xd9a441, metalness: 0.84, roughness: 0.22, envMapIntensity: 1.35 }));
+  const ceilingMat = trackMat(createSafePBRMaterial(THREE, { color: pal.ceilingColor, roughness: 0.92 }));
 
   function addWall(w, x, z, rotY) {
     const wg = new THREE.Group();
@@ -386,11 +401,17 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
     const lower = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, 1.08, 0.2)), wainscotMat);
     lower.position.y = 0.54;
     lower.receiveShadow = true;
-    const rail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, 0.09, 0.24)), trimMat);
+    const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, 0.14, 0.25)), trimMat);
+    base.position.y = 0.07;
+    base.receiveShadow = true;
+    const rail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, 0.09, 0.26)), trimMat);
     rail.position.y = 1.1;
-    const crown = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, 0.14, 0.26)), trimMat);
-    crown.position.y = H - 0.07;
-    wg.add(upper, lower, rail, crown);
+    rail.castShadow = true;
+    rail.receiveShadow = true;
+    const crown = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, 0.15, 0.28)), trimMat);
+    crown.position.y = H - 0.075;
+    crown.receiveShadow = true;
+    wg.add(upper, lower, base, rail, crown);
     root.add(wg);
   }
   addWall(W, 0, -halfD, 0);
@@ -402,36 +423,91 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
   const ceiling = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(W, D)), ceilingMat);
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.y = H;
+  ceiling.receiveShadow = true;
   root.add(ceiling);
 
-  const beamGeo = trackGeo(new THREE.BoxGeometry(W, 0.22, 0.26));
+  const beamGeo = trackGeo(new THREE.BoxGeometry(W, 0.24, 0.28));
   for (let bz = -halfD + 1.8; bz <= halfD - 1.5; bz += 2.6) {
     const beam = new THREE.Mesh(beamGeo, trimMat);
-    beam.position.set(0, H - 0.11, bz);
+    beam.position.set(0, H - 0.12, bz);
+    beam.castShadow = true;
+    beam.receiveShadow = true;
     root.add(beam);
   }
 
-  // Tall sunlit windows on back wall corners / south wall
-  function addWindow(x, z, rotY) {
+  // --- Recessed Sunlit Windows + Exterior Vista + Volumetric God-Rays + Floor Patches ---
+  const vistaTex = trackTex(createExteriorVistaTexture(THREE, roomDef.id));
+  const vistaMat = trackMat(new THREE.MeshBasicMaterial({ map: vistaTex }));
+  const glassMat = trackMat(createSafePBRMaterial(THREE, {
+    color: 0xffffff,
+    roughness: 0.08,
+    metalness: 0.18,
+    transparent: true,
+    opacity: 0.22,
+    envMapIntensity: 1.5,
+  }));
+  const rayTex = trackTex(createSunbeamRayTexture(THREE));
+  const rayMat = trackMat(new THREE.MeshBasicMaterial({
+    map: rayTex,
+    transparent: true,
+    opacity: 0.26,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  }));
+  const patchTex = trackTex(createWindowPatchTexture(THREE));
+  const patchMat = trackMat(new THREE.MeshBasicMaterial({
+    map: patchTex,
+    transparent: true,
+    opacity: 0.42,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  }));
+
+  const sunbeamMeshes = [];
+
+  function addWindow(x, z, rotY, addGodRay = false) {
     const wg = new THREE.Group();
     wg.position.set(x, 2.55, z);
     wg.rotation.y = rotY;
-    const frame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.75, 1.65, 0.12)), trimMat);
-    const glass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.48, 1.38, 0.14)), windowGlowMat);
-    const barH = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.52, 0.07, 0.17)), trimMat);
-    const barV = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.07, 1.42, 0.17)), trimMat);
-    wg.add(frame, glass, barH, barV);
+    const frame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.88, 1.78, 0.14)), trimMat);
+    frame.castShadow = true;
+    const vista = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.56, 1.46)), vistaMat);
+    vista.position.z = 0.075;
+    const glass = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.56, 1.46)), glassMat);
+    glass.position.z = 0.09;
+    const barH = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.62, 0.07, 0.18)), trimMat);
+    const barV = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.07, 1.52, 0.18)), trimMat);
+    const sill = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.02, 0.1, 0.3)), trimMat);
+    sill.position.set(0, -0.9, 0.1);
+    sill.castShadow = true;
+    wg.add(frame, vista, glass, barH, barV, sill);
     root.add(wg);
+
+    if (addGodRay) {
+      // Soft angled volumetric god-ray plane streaming into the room
+      const ray = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.9, 4.6)), rayMat);
+      ray.position.set(1.55, -0.95, 1.55);
+      ray.rotation.set(0.55, 0.42, -0.52);
+      wg.add(ray);
+      sunbeamMeshes.push(ray);
+
+      // Sunlit 4-pane window highlight lying across the wood floor
+      const patch = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(2.2, 2.4)), patchMat);
+      patch.rotation.x = -Math.PI / 2;
+      patch.position.set(x + 2.2, 0.012, z + 0.6);
+      root.add(patch);
+    }
   }
-  addWindow(0, halfD - 0.11, Math.PI);
-  addWindow(-halfW + 0.11, -2.5, Math.PI / 2);
-  addWindow(halfW - 0.11, -2.5, -Math.PI / 2);
+  addWindow(0, halfD - 0.12, Math.PI, false);
+  addWindow(-halfW + 0.12, -2.5, Math.PI / 2, true);
+  addWindow(halfW - 0.12, -2.5, -Math.PI / 2, false);
 
   // Glowing golden portal behind the Escape Door
   const portalMat = trackMat(createSafePBRMaterial(THREE, {
     color: 0xfff3b0,
     emissive: 0xfde047,
-    emissiveIntensity: 1.2,
+    emissiveIntensity: 1.35,
     roughness: 0.15,
   }));
   const portal = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.52, 2.75)), portalMat);
@@ -443,12 +519,13 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
   doorPivot.position.set(roomDef.doorPos.x - 0.76, 0, roomDef.doorPos.z + 0.14);
   root.add(doorPivot);
 
-  const doorWoodMat = trackMat(createSafePBRMaterial(THREE, { color: 0x7c4a26, roughness: 0.62, metalness: 0.05 }));
-  const doorPanelMat = trackMat(createSafePBRMaterial(THREE, { color: 0x5c3418, roughness: 0.68 }));
-  const doorBrassMat = trackMat(createSafePBRMaterial(THREE, { color: 0xd9a441, metalness: 0.78, roughness: 0.25 }));
+  const doorWoodMat = trackMat(createSafePBRMaterial(THREE, { color: 0x7c4a26, roughness: 0.56, metalness: 0.05, envMapIntensity: 0.75 }));
+  const doorPanelMat = trackMat(createSafePBRMaterial(THREE, { color: 0x5c3418, roughness: 0.64 }));
 
   const doorSlab = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.52, 2.52, 0.12)), doorWoodMat);
   doorSlab.position.set(0.76, 1.26, 0);
+  doorSlab.castShadow = true;
+  doorSlab.receiveShadow = true;
   const panelTopL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.52, 0.88, 0.04)), doorPanelMat);
   panelTopL.position.set(0.42, 1.82, 0.07);
   const panelTopR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.52, 0.88, 0.04)), doorPanelMat);
@@ -457,22 +534,25 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
   panelBotL.position.set(0.42, 0.68, 0.07);
   const panelBotR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.52, 0.92, 0.04)), doorPanelMat);
   panelBotR.position.set(1.1, 0.68, 0.07);
-  const doorPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.09, 0.28, 0.03)), doorBrassMat);
+  const doorPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.09, 0.28, 0.03)), brassMat);
   doorPlate.position.set(1.28, 1.18, 0.075);
-  const doorKnob = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.055, 14, 12)), doorBrassMat);
+  const doorKnob = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.055, 14, 12)), brassMat);
   doorKnob.position.set(1.28, 1.24, 0.11);
   doorPivot.add(doorSlab, panelTopL, panelTopR, panelBotL, panelBotR, doorPlate, doorKnob);
 
-  // Subtle brass frame around door
-  const frameL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 2.68, 0.2)), trimMat);
+  // Clean wooden door frame
+  const frameL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 2.68, 0.22)), trimMat);
   frameL.position.set(roomDef.doorPos.x - 0.83, 1.34, roomDef.doorPos.z + 0.14);
-  const frameR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 2.68, 0.2)), trimMat);
+  frameL.castShadow = true;
+  const frameR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 2.68, 0.22)), trimMat);
   frameR.position.set(roomDef.doorPos.x + 0.83, 1.34, roomDef.doorPos.z + 0.14);
-  const frameT = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.8, 0.16, 0.22)), trimMat);
+  frameR.castShadow = true;
+  const frameT = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.82, 0.16, 0.24)), trimMat);
   frameT.position.set(roomDef.doorPos.x, 2.7, roomDef.doorPos.z + 0.14);
+  frameT.castShadow = true;
   root.add(frameL, frameR, frameT);
 
-  // Small brass gem sockets arching cleanly above the door frame
+  // Brass gem sockets arching cleanly above the door frame
   const doorGemMats = [];
   const totalWb = roomDef.artifacts.length;
   const gemGeo = trackGeo(new THREE.OctahedronGeometry(0.085, 0));
@@ -483,8 +563,9 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
       color: 0x64748b,
       emissive: 0x334155,
       emissiveIntensity: 0.15,
-      roughness: 0.25,
-      metalness: 0.4,
+      roughness: 0.2,
+      metalness: 0.55,
+      envMapIntensity: 1.3,
     }));
     const gm = new THREE.Mesh(gemGeo, gMat);
     gm.position.set(roomDef.doorPos.x + t * spread * 0.65, 2.98, roomDef.doorPos.z + 0.22);
@@ -500,16 +581,24 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
   doorHitMesh.userData.interactId = '__escape_door__';
   root.add(doorHitMesh);
 
-  // Hanging lanterns
+  // Swaying Hanging Brass Lanterns
+  const lanternBulbMat = trackMat(createSafePBRMaterial(THREE, {
+    color: 0xfff8d6,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 1.35,
+    roughness: 0.2,
+  }));
   const lanternGroups = [
-    { x: -2.4, z: 0.2, y: H - 0.85 },
-    { x: 2.4, z: 0.2, y: H - 0.85 },
+    { x: -2.4, z: 0.2, y: H - 0.1 },
+    { x: 2.4, z: 0.2, y: H - 0.1 },
   ].map((lm) => {
     const lg = new THREE.Group();
     lg.position.set(lm.x, lm.y, lm.z);
-    const cord = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 0.48, 6)), trimMat);
-    cord.position.y = 0.56;
-    lg.add(cord);
+    const cord = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 0.62, 6)), brassMat);
+    cord.position.y = -0.31;
+    const bulb = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.09, 10, 8)), lanternBulbMat);
+    bulb.position.y = -0.68;
+    lg.add(cord, bulb);
     root.add(lg);
     return lg;
   });
@@ -519,11 +608,12 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
   const artifactEntries = new Map();
   const propControllers = new Map();
   const looseItemEntries = new Map();
+  const animClockHands = [];
+  const animPendulums = [];
 
   const haloGeo = trackGeo(new THREE.RingGeometry(0.45, 0.60, 24));
   haloGeo.rotateX(-Math.PI / 2);
 
-  // Helper to spawn a visible floating collectible item in 3D space
   function spawnLooseItem(itemId, worldPos) {
     if (looseItemEntries.has(itemId)) return;
     const itemSpec = roomRun?.items?.[itemId];
@@ -572,18 +662,22 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
     looseItemEntries.delete(itemId);
   }
 
-  // --- Interactive Artifacts on Pedestals (No giant neon floating text!) ---
+  // --- Interactive Artifacts on Pedestals ---
   roomDef.artifacts.forEach((art, idx) => {
     const holder = new THREE.Group();
     holder.position.set(art.x, 0, art.z);
     holder.rotation.y = art.rotY || 0;
     root.add(holder);
 
+    addContactShadow(art.x, art.z, 1.75);
+
     const tableFallback = new THREE.Mesh(
       trackGeo(new THREE.CylinderGeometry(0.54, 0.44, 0.86, 16)),
       trimMat
     );
     tableFallback.position.y = 0.43;
+    tableFallback.castShadow = true;
+    tableFallback.receiveShadow = true;
     holder.add(tableFallback);
 
     const artMount = new THREE.Group();
@@ -599,16 +693,16 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
     }));
     const placeholder = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.4, 0.4, 0.4)), phMat);
     placeholder.position.y = 0.24;
+    placeholder.castShadow = true;
     artMount.add(placeholder);
 
-    // Subtle pulsing warm brass floor ring
     const haloMat = trackMat(createSafePBRMaterial(THREE, {
       color: 0xfde047,
       emissive: 0xd97706,
       emissiveIntensity: 0.55,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.52,
       depthWrite: false,
     }));
     const halo = new THREE.Mesh(haloGeo, haloMat);
@@ -623,7 +717,7 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
     hitMesh.userData.interactId = art.id;
     holder.add(hitMesh);
 
-    const record = {
+    artifactEntries.set(art.id, {
       id: art.id,
       index: idx,
       spec: art,
@@ -634,8 +728,7 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
       halo,
       haloMat,
       solved: false,
-    };
-    artifactEntries.set(art.id, record);
+    });
     interactables.push({
       id: art.id,
       kind: 'artifact',
@@ -653,12 +746,22 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
       if (!part) return;
       artMount.remove(placeholder);
       artMount.add(part);
+      onShadowsDirty?.();
     });
   });
 
   // --- Environmental Props from roomRun ---
   const props = roomRun?.props || [];
   const anchors = roomDef.propAnchors || {};
+  const rugPBR = createWovenRugPBR(THREE, pal.rugColor, pal.rugBorder);
+  trackTex(rugPBR.map);
+  trackTex(rugPBR.bumpMap);
+  const rugMat = trackMat(createSafePBRMaterial(THREE, {
+    map: rugPBR.map,
+    bumpMap: rugPBR.bumpMap,
+    bumpScale: 0.02,
+    roughness: 0.92,
+  }));
 
   for (const prop of props) {
     const anchor = anchors[prop.id];
@@ -670,22 +773,21 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
       rg.rotation.y = anchor.rotY || 0;
       const rugW = 3.2;
       const rugD = 2.6;
-      const baseBorder = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(rugW, 0.02, rugD)),
-        trackMat(createSafePBRMaterial(THREE, { color: pal.rugBorder, roughness: 0.9 }))
+      const baseRug = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(rugW, 0.024, rugD)),
+        rugMat
       );
-      const baseInner = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(rugW - 0.28, 0.024, rugD - 0.28)),
-        trackMat(createSafePBRMaterial(THREE, { color: pal.rugColor, roughness: 0.92 }))
-      );
-      // Peelable front-right corner flap pivot
+      baseRug.receiveShadow = true;
+
       const flapPivot = new THREE.Group();
       flapPivot.position.set(rugW * 0.28, 0.022, rugD * 0.22);
       const flap = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(0.95, 0.022, 0.85)),
-        trackMat(createSafePBRMaterial(THREE, { color: pal.rugBorder, roughness: 0.88 }))
+        trackMat(createSafePBRMaterial(THREE, { color: pal.rugBorder, roughness: 0.9 }))
       );
       flap.position.set(0.18, 0.01, 0.16);
+      flap.castShadow = true;
+      flap.receiveShadow = true;
       flapPivot.add(flap);
 
       const hitMesh = new THREE.Mesh(
@@ -694,7 +796,7 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
       );
       hitMesh.position.set(0, 0.18, 0);
       hitMesh.userData.interactId = prop.id;
-      rg.add(baseBorder, baseInner, flapPivot, hitMesh);
+      rg.add(baseRug, flapPivot, hitMesh);
       root.add(rg);
 
       interactables.push({
@@ -721,7 +823,6 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
       pg.position.set(anchor.x, anchor.y, anchor.z);
       pg.rotation.y = anchor.rotY || 0;
 
-      // Recessed mural clue behind the painting
       const muralTex = trackTex(makeTextPlaqueTexture(prop.wallText || ['SECRET CLUE'], {
         bg: '#fef9c3',
         border: '#d97706',
@@ -733,14 +834,13 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
         trackMat(createSafePBRMaterial(THREE, { map: muralTex, roughness: 0.75 }))
       );
       mural.position.z = 0.04;
+      mural.receiveShadow = true;
 
-      // Sliding framed painting sitting in front
       const frameGroup = new THREE.Group();
       frameGroup.position.z = 0.1;
-      const frame = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(1.56, 1.12, 0.08)),
-        trimMat
-      );
+      const frame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.56, 1.12, 0.08)), trimMat);
+      frame.castShadow = true;
+      frame.receiveShadow = true;
       const artTex = trackTex(makePaintingArtTexture(pal.accentCss));
       const canvas = new THREE.Mesh(
         trackGeo(new THREE.PlaneGeometry(1.36, 0.92)),
@@ -783,24 +883,45 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
       const cg = new THREE.Group();
       cg.position.set(anchor.x, anchor.y, anchor.z);
       cg.rotation.y = anchor.rotY || 0;
-      const bezel = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(0.56, 0.56, 0.12, 24)),
-        trimMat
-      );
+      const bezel = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.56, 0.56, 0.12, 24)), trimMat);
       bezel.rotation.x = Math.PI / 2;
+      bezel.castShadow = true;
       const faceTex = trackTex(makeClockFaceTexture(prop.clockHour || 3));
       const face = new THREE.Mesh(
         trackGeo(new THREE.CircleGeometry(0.49, 24)),
-        trackMat(createSafePBRMaterial(THREE, { map: faceTex, roughness: 0.45 }))
+        trackMat(createSafePBRMaterial(THREE, { map: faceTex, roughness: 0.42 }))
       );
       face.position.z = 0.068;
+
+      // Live ticking brass second hand
+      const secPivot = new THREE.Group();
+      secPivot.position.z = 0.075;
+      const secHand = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.016, 0.36, 0.01)),
+        trackMat(createSafePBRMaterial(THREE, { color: 0xdc2626, roughness: 0.35 }))
+      );
+      secHand.position.y = 0.15;
+      secPivot.add(secHand);
+      animClockHands.push(secPivot);
+
+      // Swinging 3D brass pendulum beneath the clock bezel
+      const pendPivot = new THREE.Group();
+      pendPivot.position.set(0, -0.52, 0.05);
+      const pendRod = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.014, 0.014, 0.55, 6)), brassMat);
+      pendRod.position.y = -0.275;
+      const pendBob = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 16)), brassMat);
+      pendBob.rotation.x = Math.PI / 2;
+      pendBob.position.y = -0.56;
+      pendPivot.add(pendRod, pendBob);
+      animPendulums.push(pendPivot);
+
       const hitMesh = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(1.3, 1.3, 0.45)),
+        trackGeo(new THREE.BoxGeometry(1.3, 1.5, 0.45)),
         trackMat(new THREE.MeshBasicMaterial({ visible: false }))
       );
-      hitMesh.position.z = 0.1;
+      hitMesh.position.set(0, -0.1, 0.1);
       hitMesh.userData.interactId = prop.id;
-      cg.add(bezel, face, hitMesh);
+      cg.add(bezel, face, secPivot, pendPivot, hitMesh);
       root.add(cg);
 
       const wp = new THREE.Vector3(anchor.x, anchor.y, anchor.z + 0.18);
@@ -820,6 +941,7 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
       bg.position.set(anchor.x, anchor.y, anchor.z);
       bg.rotation.y = anchor.rotY || 0;
       const boardFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.9, 1.25, 0.1)), trimMat);
+      boardFrame.castShadow = true;
       const boardTex = trackTex(makeTextPlaqueTexture(prop.lines || ['BOARD'], {
         bg: '#1c3b2f',
         border: '#f59e0b',
@@ -831,6 +953,7 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
         trackMat(createSafePBRMaterial(THREE, { map: boardTex, roughness: 0.85 }))
       );
       slate.position.z = 0.056;
+      slate.receiveShadow = true;
       const hitMesh = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(2.05, 1.4, 0.45)),
         trackMat(new THREE.MeshBasicMaterial({ visible: false }))
@@ -858,6 +981,7 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
       mg.position.set(anchor.x, anchor.y, anchor.z);
       mg.rotation.y = anchor.rotY || 0;
       const mapFrame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.64, 1.14, 0.09)), trimMat);
+      mapFrame.castShadow = true;
       const mapCanvas = document.createElement('canvas');
       mapCanvas.width = 512;
       mapCanvas.height = 340;
@@ -895,7 +1019,6 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
       cg.position.set(anchor.x, 0, anchor.z);
       cg.rotation.y = anchor.rotY || 0;
 
-      // Painted floor clue tile sitting underneath crate!
       const tileTex = trackTex(makeFloorTileTexture(prop.floorNumber ?? 5));
       const floorTile = new THREE.Mesh(
         trackGeo(new THREE.PlaneGeometry(0.76, 0.76)),
@@ -903,19 +1026,26 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
       );
       floorTile.rotation.x = -Math.PI / 2;
       floorTile.position.set(0, 0.018, 0);
+      floorTile.receiveShadow = true;
       cg.add(floorTile);
 
       const crateMesh = new THREE.Group();
+      const ao = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.35, 1.35)), contactMat);
+      ao.rotation.x = -Math.PI / 2;
+      ao.position.y = 0.009;
       const box = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(0.84, 0.82, 0.84)),
-        trackMat(createSafePBRMaterial(THREE, { color: 0xb47b44, roughness: 0.76 }))
+        trackMat(createSafePBRMaterial(THREE, { color: 0xb47b44, roughness: 0.74 }))
       );
       box.position.y = 0.41;
+      box.castShadow = true;
+      box.receiveShadow = true;
       const bandTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.88, 0.1, 0.88)), trimMat);
       bandTop.position.y = 0.74;
+      bandTop.castShadow = true;
       const bandBot = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.88, 0.1, 0.88)), trimMat);
       bandBot.position.y = 0.1;
-      crateMesh.add(box, bandTop, bandBot);
+      crateMesh.add(ao, box, bandTop, bandBot);
       cg.add(crateMesh);
 
       const hitMesh = new THREE.Mesh(
@@ -956,27 +1086,37 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
       const cb = new THREE.Group();
       cb.position.set(anchor.x, 0, anchor.z);
       cb.rotation.y = anchor.rotY || 0;
+      addContactShadow(anchor.x, anchor.z, 2.05);
 
-      const bodyMat = trackMat(createSafePBRMaterial(THREE, { color: 0x8b5a34, roughness: 0.68 }));
+      const bodyMat = trackMat(createSafePBRMaterial(THREE, { color: 0x8b5a34, roughness: 0.64 }));
       const back = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.42, 1.9, 0.12)), bodyMat);
       back.position.set(0, 0.95, -0.26);
+      back.castShadow = true;
+      back.receiveShadow = true;
       const sideL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 1.9, 0.64)), bodyMat);
       sideL.position.set(-0.65, 0.95, 0);
+      sideL.castShadow = true;
+      sideL.receiveShadow = true;
       const sideR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12, 1.9, 0.64)), bodyMat);
       sideR.position.set(0.65, 0.95, 0);
+      sideR.castShadow = true;
+      sideR.receiveShadow = true;
       const top = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.46, 0.12, 0.68)), trimMat);
       top.position.set(0, 1.9, 0);
+      top.castShadow = true;
       const shelf = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.24, 0.08, 0.56)), trimMat);
       shelf.position.set(0, 1.05, 0);
+      shelf.receiveShadow = true;
       const bottom = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.42, 0.12, 0.66)), trimMat);
       bottom.position.set(0, 0.06, 0);
 
-      // Hinged double doors
       const doorL = new THREE.Group();
       doorL.position.set(-0.6, 0.98, 0.3);
       const panelL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.58, 1.66, 0.06)), wainscotMat);
       panelL.position.x = 0.29;
-      const knobL = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.04, 10, 8)), trackMat(createSafePBRMaterial(THREE, { color: 0xfacc15, metalness: 0.8, roughness: 0.2 })));
+      panelL.castShadow = true;
+      panelL.receiveShadow = true;
+      const knobL = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.04, 10, 8)), brassMat);
       knobL.position.set(0.5, 0, 0.06);
       doorL.add(panelL, knobL);
 
@@ -984,7 +1124,9 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
       doorR.position.set(0.6, 0.98, 0.3);
       const panelR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.58, 1.66, 0.06)), wainscotMat);
       panelR.position.x = -0.29;
-      const knobR = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.04, 10, 8)), trackMat(createSafePBRMaterial(THREE, { color: 0xfacc15, metalness: 0.8, roughness: 0.2 })));
+      panelR.castShadow = true;
+      panelR.receiveShadow = true;
+      const knobR = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.04, 10, 8)), brassMat);
       knobR.position.set(-0.5, 0, 0.06);
       doorR.add(panelR, knobR);
 
@@ -1025,6 +1167,89 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
     }
   }
 
+  // --- Room-Specific Living Decor & Ambient Motion ---
+  const steamWisps = [];
+  const butterflies = [];
+  const swayingPlants = [];
+  let mobilePivot = null;
+
+  if (roomDef.id === 'bakery') {
+    // Corner wooden spice barrel + glass pastry cloche + rising warm steam wisps
+    const barrel = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.32, 0.28, 0.72, 14)), trimMat);
+    barrel.position.set(-4.35, 0.36, -4.15);
+    barrel.castShadow = true;
+    barrel.receiveShadow = true;
+    root.add(barrel);
+    addContactShadow(-4.35, -4.15, 1.1);
+
+    const cloche = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2)), glassMat);
+    cloche.position.set(-4.35, 0.72, -4.15);
+    root.add(cloche);
+
+    const wispMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xfffdf5, transparent: true, opacity: 0.22, depthWrite: false }));
+    for (let i = 0; i < 4; i++) {
+      const w = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.08 + i * 0.02, 8, 6)), wispMat);
+      w.position.set(-4.35 + (i % 2) * 0.05, 0.95 + i * 0.3, -4.15);
+      root.add(w);
+      steamWisps.push({ mesh: w, phase: i * 1.4, baseX: -4.35, baseZ: -4.15 });
+    }
+  } else if (roomDef.id === 'library') {
+    // Warm brass reading floor lamp in corner
+    const pole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 1.85, 8)), brassMat);
+    pole.position.set(-4.45, 0.92, -4.25);
+    pole.castShadow = true;
+    const base = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.26, 0.06, 14)), brassMat);
+    base.position.set(-4.45, 0.03, -4.25);
+    const shade = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.32, 0.38, 16, 1, true)), trackMat(createSafePBRMaterial(THREE, { color: 0xfef3c7, emissive: 0xf59e0b, emissiveIntensity: 0.45, side: THREE.DoubleSide })));
+    shade.position.set(-4.45, 1.88, -4.25);
+    root.add(pole, base, shade);
+    addContactShadow(-4.45, -4.25, 0.95);
+  } else if (roomDef.id === 'greenhouse') {
+    // Swaying corner potted fern + 3 animated fluttering 3D butterflies!
+    const pot = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.26, 0.2, 0.36, 12)), trackMat(createSafePBRMaterial(THREE, { color: 0xc26a3c, roughness: 0.8 })));
+    pot.position.set(-4.35, 0.18, -4.15);
+    pot.castShadow = true;
+    root.add(pot);
+    addContactShadow(-4.35, -4.15, 0.95);
+    const fernGroup = new THREE.Group();
+    fernGroup.position.set(-4.35, 0.36, -4.15);
+    const leafMat = trackMat(createSafePBRMaterial(THREE, { color: 0x16a34a, roughness: 0.58, side: THREE.DoubleSide }));
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2;
+      const leaf = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.2, 0.55)), leafMat);
+      leaf.position.set(Math.cos(ang) * 0.18, 0.22, Math.sin(ang) * 0.18);
+      leaf.rotation.set(-0.55, ang, 0);
+      fernGroup.add(leaf);
+    }
+    root.add(fernGroup);
+    swayingPlants.push(fernGroup);
+
+    const bfColors = [0xf472b6, 0x38bdf8, 0xfacc15];
+    bfColors.forEach((hex, idx) => {
+      const bf = new THREE.Group();
+      const wm = trackMat(createSafePBRMaterial(THREE, { color: hex, emissive: hex, emissiveIntensity: 0.35, side: THREE.DoubleSide, roughness: 0.4 }));
+      const wingL = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.14, 0.1)), wm);
+      wingL.position.x = -0.07;
+      const wingR = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.14, 0.1)), wm);
+      wingR.position.x = 0.07;
+      bf.add(wingL, wingR);
+      root.add(bf);
+      butterflies.push({ group: bf, wingL, wingR, phase: idx * 2.1, radius: 1.4 + idx * 0.65, height: 1.85 + idx * 0.35 });
+    });
+  } else if (roomDef.id === 'attic') {
+    // Slowly spinning golden celestial brass mobile hanging from ceiling center
+    mobilePivot = new THREE.Group();
+    mobilePivot.position.set(0, H - 0.55, 0.15);
+    const bar1 = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 2.2, 8)), brassMat);
+    bar1.rotation.z = Math.PI / 2;
+    const sunOrb = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.18, 14, 12)), trackMat(createSafePBRMaterial(THREE, { color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.6, metalness: 0.8, roughness: 0.2 })));
+    sunOrb.position.set(-1.1, -0.22, 0);
+    const moonOrb = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.14, 0)), trackMat(createSafePBRMaterial(THREE, { color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.55, metalness: 0.5, roughness: 0.2 })));
+    moonOrb.position.set(1.1, -0.18, 0);
+    mobilePivot.add(bar1, sunOrb, moonOrb);
+    root.add(mobilePivot);
+  }
+
   // Add Escape Door as interactable
   interactables.push({
     id: '__escape_door__',
@@ -1054,10 +1279,12 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
     for (const lg of lanternGroups) {
       const lPart = hydrateGroundedPart(gltf, 'WarmLantern');
       if (lPart) {
-        lPart.scale.setScalar(1.05);
+        lPart.scale.setScalar(1.0);
+        lPart.position.y = -0.82;
         lg.add(lPart);
       }
     }
+    onShadowsDirty?.();
   });
 
   let doorTargetRot = 0;
@@ -1078,7 +1305,6 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
       ctrl.targetX = 1.25;
     } else if (ctrl.type === 'crate') {
       ctrl.targetX = -1.25;
-      // Slide crate collider with the mesh so player can inspect floor tile underneath!
       const shift = new THREE.Vector3(-1.25, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), ctrl.rotY);
       ctrl.collider.x = ctrl.basePos.x + shift.x;
       ctrl.collider.z = ctrl.basePos.z + shift.z;
@@ -1096,6 +1322,7 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
         spawned.push(iid);
       });
     }
+    onShadowsDirty?.();
     return spawned;
   }
 
@@ -1125,6 +1352,7 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
 
   function openEscapeDoor() {
     doorTargetRot = -1.78;
+    onShadowsDirty?.();
   }
 
   function getInteractableById(id) {
@@ -1133,8 +1361,11 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
 
   function update(dt, elapsed) {
     const safeDt = Math.min(Math.max(Number(dt) || 0), 0.1);
+    let movedShadowCaster = false;
+
     if (Math.abs(doorPivot.rotation.y - doorTargetRot) > 0.004) {
       doorPivot.rotation.y += (doorTargetRot - doorPivot.rotation.y) * Math.min(1, safeDt * 3.2);
+      movedShadowCaster = true;
     }
 
     for (const rec of artifactEntries.values()) {
@@ -1145,18 +1376,80 @@ export function buildEscapeRoom(scene, roomDef, roomRun) {
     for (const gm of doorGemMats) {
       if (gm.solved) gm.mesh.rotation.y = elapsed * 2.2;
     }
+
+    // Living lantern sway
+    lanternGroups.forEach((lg, idx) => {
+      lg.rotation.z = Math.sin(elapsed * 1.1 + idx * 1.7) * 0.04;
+      lg.rotation.x = Math.cos(elapsed * 0.85 + idx * 1.3) * 0.028;
+    });
+
+    // Live clock second hand & swinging pendulum
+    animClockHands.forEach((h) => {
+      h.rotation.z = -((Math.floor(elapsed) % 60) / 60) * Math.PI * 2;
+    });
+    animPendulums.forEach((p) => {
+      p.rotation.z = Math.sin(elapsed * 3.14) * 0.24;
+    });
+
+    // Shimmer volumetric god-rays gently
+    rayMat.opacity = 0.22 + Math.sin(elapsed * 0.8) * 0.04;
+
+    // Room-specific ambient life
+    steamWisps.forEach((w) => {
+      const t = (elapsed * 0.55 + w.phase) % 2.4;
+      w.mesh.position.y = 0.82 + t * 0.65;
+      w.mesh.position.x = w.baseX + Math.sin(elapsed * 1.8 + w.phase) * 0.08;
+      w.mesh.scale.setScalar(0.75 + t * 0.45);
+    });
+    swayingPlants.forEach((p) => {
+      p.rotation.z = Math.sin(elapsed * 1.4) * 0.045;
+    });
+    butterflies.forEach((b) => {
+      const t = elapsed * 0.85 + b.phase;
+      b.group.position.set(
+        Math.cos(t) * b.radius,
+        b.height + Math.sin(t * 2.1) * 0.28,
+        Math.sin(t * 2.0) * (b.radius * 0.55)
+      );
+      b.group.rotation.y = -t;
+      const flap = Math.sin(elapsed * 14 + b.phase) * 0.72;
+      b.wingL.rotation.y = flap;
+      b.wingR.rotation.y = -flap;
+    });
+    if (mobilePivot) {
+      mobilePivot.rotation.y = elapsed * 0.45;
+    }
+
+    // Animated movable escape props
     for (const ctrl of propControllers.values()) {
       if (ctrl.type === 'rug') {
-        ctrl.flapPivot.rotation.x += (ctrl.targetRot - ctrl.flapPivot.rotation.x) * Math.min(1, safeDt * 5.0);
+        if (Math.abs(ctrl.flapPivot.rotation.x - ctrl.targetRot) > 0.006) {
+          ctrl.flapPivot.rotation.x += (ctrl.targetRot - ctrl.flapPivot.rotation.x) * Math.min(1, safeDt * 5.0);
+          movedShadowCaster = true;
+        }
       } else if (ctrl.type === 'painting') {
-        ctrl.frameGroup.position.x += (ctrl.targetX - ctrl.frameGroup.position.x) * Math.min(1, safeDt * 4.5);
+        if (Math.abs(ctrl.frameGroup.position.x - ctrl.targetX) > 0.006) {
+          ctrl.frameGroup.position.x += (ctrl.targetX - ctrl.frameGroup.position.x) * Math.min(1, safeDt * 4.5);
+          movedShadowCaster = true;
+        }
       } else if (ctrl.type === 'crate') {
-        ctrl.crateMesh.position.x += (ctrl.targetX - ctrl.crateMesh.position.x) * Math.min(1, safeDt * 4.2);
+        if (Math.abs(ctrl.crateMesh.position.x - ctrl.targetX) > 0.006) {
+          ctrl.crateMesh.position.x += (ctrl.targetX - ctrl.crateMesh.position.x) * Math.min(1, safeDt * 4.2);
+          movedShadowCaster = true;
+        }
       } else if (ctrl.type === 'cupboard') {
-        ctrl.doorL.rotation.y += (-ctrl.targetRot - ctrl.doorL.rotation.y) * Math.min(1, safeDt * 4.2);
-        ctrl.doorR.rotation.y += (ctrl.targetRot - ctrl.doorR.rotation.y) * Math.min(1, safeDt * 4.2);
+        if (Math.abs(ctrl.doorR.rotation.y - ctrl.targetRot) > 0.006) {
+          ctrl.doorL.rotation.y += (-ctrl.targetRot - ctrl.doorL.rotation.y) * Math.min(1, safeDt * 4.2);
+          ctrl.doorR.rotation.y += (ctrl.targetRot - ctrl.doorR.rotation.y) * Math.min(1, safeDt * 4.2);
+          movedShadowCaster = true;
+        }
       }
     }
+
+    if (movedShadowCaster) {
+      onShadowsDirty?.();
+    }
+
     for (const item of looseItemEntries.values()) {
       item.mesh.rotation.y = elapsed * 2.1;
       item.holder.position.y = item.baseY + Math.sin(elapsed * 3.2) * 0.05;

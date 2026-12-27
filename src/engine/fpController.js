@@ -40,6 +40,10 @@ export function createFpController({ camera, domElement, onInteract } = {}) {
   let lastDragX = 0;
   let lastDragY = 0;
   let dragMovedDist = 0;
+  let bobPhase = 0;
+  let bobAmp = 0;
+  const reducedMotion = typeof window !== 'undefined'
+    && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
 
   function setRoomData({ spawn, bounds: b, colliders: c, interactables: it }) {
     if (spawn) {
@@ -241,11 +245,20 @@ export function createFpController({ camera, domElement, onInteract } = {}) {
         const safe = resolveRoomCollisions(pos.x + moveX, pos.z + moveZ);
         pos.x = safe.x;
         pos.z = safe.z;
+        bobPhase += safeDt * 9.5;
+        bobAmp += (1 - bobAmp) * Math.min(1, safeDt * 8);
+      } else {
+        bobAmp *= Math.max(0, 1 - safeDt * 10);
       }
+    } else {
+      bobAmp *= Math.max(0, 1 - safeDt * 10);
     }
 
+    const bobY = reducedMotion ? 0 : Math.sin(bobPhase) * 0.022 * bobAmp;
+    const bobRoll = reducedMotion ? 0 : Math.cos(bobPhase * 0.5) * 0.008 * bobAmp;
     camera.position.lerp(pos, Math.min(1, safeDt * 12));
-    camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    camera.position.y = EYE_HEIGHT + bobY;
+    camera.rotation.set(pitch, yaw, bobRoll, 'YXZ');
     return {
       focusTarget: findFocusTarget(),
       pos: pos.clone(),

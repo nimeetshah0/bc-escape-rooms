@@ -458,7 +458,10 @@ function bootstrap() {
     discoveredClues = [];
 
     sceneManager.applyRoomTheme(currentRoomDef.palette);
-    currentRoomObj = buildEscapeRoom(sceneManager.scene, currentRoomDef, currentRun);
+    currentRoomObj = buildEscapeRoom(sceneManager.scene, currentRoomDef, currentRun, {
+      onShadowsDirty: () => sceneManager.requestShadowUpdate(),
+    });
+    sceneManager.requestShadowUpdate();
     controller.setRoomData({
       spawn: currentRoomDef.spawn,
       bounds: currentRoomObj.bounds,
@@ -594,7 +597,10 @@ function bootstrap() {
   const previewRoom = getRoomById('bakery');
   const previewRun = generateRoomRun('bakery', 2, 1001);
   sceneManager.applyRoomTheme(previewRoom.palette);
-  currentRoomObj = buildEscapeRoom(sceneManager.scene, previewRoom, previewRun);
+  currentRoomObj = buildEscapeRoom(sceneManager.scene, previewRoom, previewRun, {
+    onShadowsDirty: () => sceneManager.requestShadowUpdate(),
+  });
+  sceneManager.requestShadowUpdate();
   controller.setRoomData({
     spawn: previewRoom.spawn,
     bounds: currentRoomObj.bounds,

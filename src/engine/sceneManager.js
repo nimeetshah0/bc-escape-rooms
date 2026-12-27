@@ -1,17 +1,20 @@
 /* =====================================================================
-   Mystery Manor Escape — WebGL2 Warm Sunlit Scene Manager
-   Honors ?ipadSafe=1 / lowPowerTier, handles webglcontextlost recovery,
-   and runs a reusable sparkle burst pool.
+   Mystery Manor Escape — Hyperrealistic Sunlit WebGL2 Scene Manager
+   - Spatially matched studio IBL reflections (PMREM + CubeTexture fallback)
+   - Real-time shadows on ALL devices (1024 PCF on old iPad, 2048 PCFSoft on desktop)
+   - Smart dirty-flag shadow caching on lowPowerTier (0ms shadow cost when idle!)
+   - Warm organic lantern flicker, drifting golden dust motes & sparkle bursts
    ===================================================================== */
 
 import * as THREE from 'three';
 import { getDeviceProfile, createSafePBRMaterial } from '../utils/device.js';
+import { createSunlitEnvironment } from './envLighting.js';
 
 export function createSceneManager(hostEl, { onContextLost, onContextRestored } = {}) {
   const device = getDeviceProfile();
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xfff1d6);
-  scene.fog = new THREE.FogExp2(0xfff1d6, 0.022);
+  scene.fog = new THREE.FogExp2(0xfff1d6, 0.016);
 
   const width = hostEl?.clientWidth || window.innerWidth || 1024;
   const height = hostEl?.clientHeight || window.innerHeight || 768;
@@ -28,53 +31,66 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
   renderer.setSize(width, height);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
-  renderer.shadowMap.enabled = !device.lowPowerTier;
-  if (renderer.shadowMap.enabled) {
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMappingExposure = 1.12;
+
+  // Enable real-time shadows on ALL devices (with dirty-flag caching on old iPads!)
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = device.lowPowerTier ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  if (device.lowPowerTier) {
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
   }
   hostEl?.appendChild(renderer.domElement);
 
-  // Warm sunlit lighting rig (non-scary golden-hour coziness!)
-  const hemiLight = new THREE.HemisphereLight(0xfff7e6, 0xc4956a, 1.35);
+  // Warm sunlit lighting rig (non-scary golden-hour realism!)
+  const hemiLight = new THREE.HemisphereLight(0xfff7e6, 0x9b6b43, 0.95);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff1cf, 1.45);
-  sunLight.position.set(4.5, 6.5, 3.8);
-  if (renderer.shadowMap.enabled) {
-    sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(device.shadowMapSize || 512, device.shadowMapSize || 512);
-    sunLight.shadow.camera.near = 0.5;
-    sunLight.shadow.camera.far = 22;
-    const d = 8;
-    sunLight.shadow.camera.left = -d;
-    sunLight.shadow.camera.right = d;
-    sunLight.shadow.camera.top = d;
-    sunLight.shadow.camera.bottom = -d;
-    sunLight.shadow.bias = -0.0008;
-  }
+  const sunLight = new THREE.DirectionalLight(0xfff0c8, 2.25);
+  sunLight.position.set(-5.6, 6.6, 2.8);
+  sunLight.castShadow = true;
+  const shadowSize = device.lowPowerTier ? 1024 : 2048;
+  sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+  sunLight.shadow.camera.near = 0.5;
+  sunLight.shadow.camera.far = 20;
+  const d = 6.8;
+  sunLight.shadow.camera.left = -d;
+  sunLight.shadow.camera.right = d;
+  sunLight.shadow.camera.top = d;
+  sunLight.shadow.camera.bottom = -d;
+  sunLight.shadow.bias = -0.0004;
+  sunLight.shadow.normalBias = 0.035;
   scene.add(sunLight);
 
-  const fillLight = new THREE.PointLight(0xffd89b, 1.1, 18, 1.4);
-  fillLight.position.set(0, 3.4, 0);
+  // Soft warm window bounce fill (opposite wall)
+  const bounceLight = new THREE.DirectionalLight(0xffe7c2, 0.45);
+  bounceLight.position.set(5.2, 3.2, -3.5);
+  scene.add(bounceLight);
+
+  // Warm organic lantern point light (gentle flame flicker in renderFrame)
+  const fillLight = new THREE.PointLight(0xffd08a, 1.45, 16, 1.4);
+  fillLight.position.set(0, 3.35, 0.2);
   scene.add(fillLight);
 
-  // Gentle floating golden dust motes
-  const moteCount = device.lowPowerTier ? 28 : 56;
+  // Drifting golden sunlit dust motes
+  const moteCount = device.lowPowerTier ? 38 : 74;
   const motePositions = new Float32Array(moteCount * 3);
+  const moteSpeeds = new Float32Array(moteCount);
   for (let i = 0; i < moteCount; i++) {
-    motePositions[i * 3] = (Math.random() - 0.5) * 9.5;
-    motePositions[i * 3 + 1] = 0.4 + Math.random() * 3.4;
-    motePositions[i * 3 + 2] = (Math.random() - 0.5) * 9.5;
+    motePositions[i * 3] = (Math.random() - 0.5) * 9.6;
+    motePositions[i * 3 + 1] = 0.35 + Math.random() * 3.5;
+    motePositions[i * 3 + 2] = (Math.random() - 0.5) * 9.6;
+    moteSpeeds[i] = 0.04 + Math.random() * 0.08;
   }
   const moteGeo = new THREE.BufferGeometry();
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePositions, 3));
   const moteMat = new THREE.PointsMaterial({
     color: 0xffe99a,
-    size: 0.08,
+    size: device.lowPowerTier ? 0.065 : 0.075,
     transparent: true,
-    opacity: 0.65,
+    opacity: 0.72,
     depthWrite: false,
+    blending: THREE.AdditiveBlending,
   });
   const dustMotes = new THREE.Points(moteGeo, moteMat);
   scene.add(dustMotes);
@@ -115,12 +131,29 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
     }
   }
 
+  let envHandle = null;
+
+  function requestShadowUpdate() {
+    renderer.shadowMap.needsUpdate = true;
+  }
+
   function applyRoomTheme(palette) {
     if (!palette) return;
     const bg = new THREE.Color(palette.skyBg ?? 0xfff1d6);
     scene.background = bg;
     scene.fog.color.copy(bg);
     hemiLight.color.setHex(palette.ambientHex ?? 0xfff5e4);
+
+    if (envHandle) {
+      envHandle.dispose();
+      envHandle = null;
+    }
+    envHandle = createSunlitEnvironment(THREE, renderer, palette);
+    scene.environment = envHandle.envMap;
+    if ('environmentIntensity' in scene) {
+      scene.environmentIntensity = device.lowPowerTier ? 0.8 : 0.95;
+    }
+    requestShadowUpdate();
   }
 
   function resize() {
@@ -139,7 +172,7 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
   });
   renderer.domElement.addEventListener('webglcontextrestored', () => {
     contextLost = false;
-    renderer.shadowMap.needsUpdate = true;
+    requestShadowUpdate();
     resize();
     onContextRestored?.();
   });
@@ -148,9 +181,19 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
     if (contextLost) return;
     const safeDt = Math.min(Math.max(Number(dt) || 0.016, 0.001), 0.05);
 
-    // Float motes softly
-    dustMotes.rotation.y = elapsed * 0.03;
-    dustMotes.position.y = Math.sin(elapsed * 0.6) * 0.14;
+    // Subtle organic lantern glow pulse
+    fillLight.intensity = 1.45 * (1.0 + Math.sin(elapsed * 5.2) * 0.045 + Math.sin(elapsed * 8.7) * 0.025);
+
+    // Gently float sunlit dust motes upward & sway
+    const attr = moteGeo.getAttribute('position');
+    for (let i = 0; i < moteCount; i++) {
+      let y = attr.getY(i) + moteSpeeds[i] * safeDt;
+      if (y > 4.0) y = 0.3;
+      attr.setY(i, y);
+    }
+    attr.needsUpdate = true;
+    dustMotes.rotation.y = elapsed * 0.022;
+    moteMat.opacity = 0.62 + Math.sin(elapsed * 1.4) * 0.1;
 
     // Update burst particles
     for (let i = particles.length - 1; i >= 0; i--) {
@@ -180,6 +223,7 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
     device,
     spawnBurst,
     applyRoomTheme,
+    requestShadowUpdate,
     resize,
     isContextLost: () => contextLost,
     renderFrame,
