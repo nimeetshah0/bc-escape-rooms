@@ -310,9 +310,19 @@ export function initPuzzleInspector(hostEl, { onSolved, onClose, onInsertItem, o
     activeCtx = {};
     hostEl.textContent = '';
 
+    const readBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      text: '🗣️ Read Aloud',
+    });
+    readBtn.addEventListener('click', () => {
+      playSound('tap');
+      speakText(`${noteSpec.title}. ${noteSpec.body}`);
+    });
+
     const head = el('div', { className: 'inspector-head' }, [
       el('div', { style: 'display:grid;gap:4px;' }, [
-        el('span', { className: 'subject-tag', text: '📜 PERMANENT ESTATE NOTE' }),
+        el('span', { className: 'subject-tag', text: '📓 BC EXPLORER FIELD NOTE' }),
         el('div', { style: 'font-weight:900;font-size:1.18rem;font-family:var(--font-serif);', text: noteSpec.title }),
       ]),
       makeCloseBtn(),
@@ -320,10 +330,13 @@ export function initPuzzleInspector(hostEl, { onSolved, onClose, onInsertItem, o
 
     const body = el('div', { className: 'clue-viewer-body' }, [
       el('div', { className: 'mural-card' }, [
-        el('div', { className: 'mural-title', text: `— ${noteSpec.author || 'Mystery Manor'}` }),
+        el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;' }, [
+          el('div', { className: 'mural-title', text: `— ${noteSpec.author || 'BC Explorer Lodge'}` }),
+          readBtn,
+        ]),
         el('p', { className: 'story-body', style: 'margin:0;text-align:left;', text: noteSpec.body }),
       ]),
-      el('div', { className: 'inspector-why', text: '📓 Saved permanently to your Detective Notebook across all Days!' }),
+      el('div', { className: 'inspector-why', text: '📓 Saved forever in your BC Field Notes!' }),
     ]);
 
     hostEl.appendChild(el('div', { className: 'inspector-card', role: 'region', 'aria-label': noteSpec.title }, [head, body]));

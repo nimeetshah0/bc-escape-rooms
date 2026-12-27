@@ -206,7 +206,7 @@ export function evaluateSafeDials(workbench, values = []) {
    Data Pools for Grade 2 & Grade 3 BC Curriculum
    --------------------------------------------------------------------- */
 
-function makeScalePuzzle(rng, gradeMode) {
+export function makeScalePuzzle(rng, gradeMode) {
   let targetG;
   let equation;
   let hint;
@@ -227,20 +227,23 @@ function makeScalePuzzle(rng, gradeMode) {
       hint = `Add ${a} + ${b} first (${a + b}), then subtract ${c}!`;
     }
   } else {
-    const a = randInt(rng, 11, 24);
-    const b = randInt(rng, 8, 19);
+    const a = randInt(rng, 6, 15);
+    const b = randInt(rng, 5, 15);
     targetG = a + b;
     equation = `${a} + ${b} = ? g`;
-    hint = `Add the tens and ones: ${a} + ${b}!`;
+    hint = `Add ${a} + ${b} to balance the scale!`;
   }
-  const weights = [20, 20, 10, 10, 5, 5, 2, 2, 1, 1];
+  const weights = gradeMode === 3
+    ? [20, 20, 10, 10, 5, 5, 2, 2, 1, 1]
+    : [10, 10, 5, 5, 2, 2, 1, 1];
   if (targetG > 55) weights.unshift(20);
   return {
     type: 'balanceScale',
     subject: 'math',
+    topicId: 'math_patterns_eq',
     title: 'Cupcake Balance Scale',
     emoji: '⚖️',
-    instruction: 'Drop brass weights onto the right pan to balance the frosting formula!',
+    instruction: 'Tap brass weights to balance the scale!',
     equation,
     targetG,
     weights,
@@ -249,52 +252,56 @@ function makeScalePuzzle(rng, gradeMode) {
   };
 }
 
-function makeCoinPuzzle(rng, gradeMode, theme = 'bakery') {
+export function makeCoinPuzzle(rng, gradeMode, theme = 'bakery') {
   const itemsG2 = theme === 'attic'
     ? [
         { name: 'Brass Compass', cents: 65 },
         { name: 'Glowing Marble', cents: 45 },
         { name: 'Feather Bookmark', cents: 80 },
-        { name: 'Mini Snowglobe', cents: 115 },
-        { name: 'Star Sticker Pack', cents: 95 },
+        { name: 'Mini Snowglobe', cents: 75 },
+        { name: 'Star Sticker Pack', cents: 55 },
       ]
     : [
-        { name: 'Blueberry Muffin', cents: 85 },
-        { name: 'Honey Croissant', cents: 115 },
-        { name: 'Maple Cupcake', cents: 135 },
-        { name: 'Warm Cinnamon Bun', cents: 125 },
-        { name: 'Strawberry Tart', cents: 95 },
+        { name: 'BC Crisp Apple', cents: 35 },
+        { name: 'Maple Cookie', cents: 45 },
+        { name: 'Sockeye Roll', cents: 60 },
+        { name: 'Blueberry Muffin', cents: 75 },
+        { name: 'Cedar Honey Jar', cents: 85 },
       ];
   const itemsG3 = theme === 'attic'
     ? [
-        { name: 'Crystal Magnifier', cents: 235 },
-        { name: 'Vintage Music Key', cents: 265 },
-        { name: 'Explorer Notebook', cents: 285 },
-        { name: 'Golden Hourglass', cents: 315 },
+        { name: 'Crystal Magnifier', cents: 185 },
+        { name: 'Vintage Music Key', cents: 235 },
+        { name: 'Explorer Notebook', cents: 265 },
+        { name: 'Golden Hourglass', cents: 285 },
       ]
     : [
-        { name: 'Box of 4 Cupcakes', cents: 265 },
-        { name: 'Maple Bread Loaf', cents: 235 },
-        { name: 'Berry Pie Slice Set', cents: 285 },
-        { name: 'Starlight Cookie Tin', cents: 325 },
+        { name: 'Box of 4 Cupcakes', cents: 235 },
+        { name: 'Maple Bread Loaf', cents: 165 },
+        { name: 'Berry Pie Slice Set', cents: 265 },
+        { name: 'Starlight Cookie Tin', cents: 285 },
       ];
   const chosen = pick(rng, gradeMode === 3 ? itemsG3 : itemsG2);
+  const coins = gradeMode === 3
+    ? CANADIAN_COINS
+    : CANADIAN_COINS.filter((c) => c.id !== 'toonie');
   return {
     type: 'coinRegister',
     subject: 'math',
-    title: theme === 'attic' ? 'Starlight Register' : 'Brass Cash Register',
+    topicId: 'math_money',
+    title: theme === 'attic' ? 'Starlight Register' : 'BC Market Register',
     emoji: '🪙',
-    instruction: `Drop exact Canadian coins into the dish to pay for 1 ${chosen.name}!`,
+    instruction: `Tap Canadian coins to pay for 1 ${chosen.name}!`,
     orderName: chosen.name,
     targetCents: chosen.cents,
     targetLabel: formatCents(chosen.cents),
-    coins: CANADIAN_COINS,
-    hint: `Count big coins first ($2, $1, 25¢), then finish with 10¢ or 5¢ to make ${formatCents(chosen.cents)}.`,
-    why: `Ka-ching! Exact change (${formatCents(chosen.cents)}) opened the brass drawer!`,
+    coins,
+    hint: `Start with big coins first, then add 10¢ or 5¢ to make ${formatCents(chosen.cents)}. (No penny in Canada!)`,
+    why: `Ka-ching! Exact Canadian coins (${formatCents(chosen.cents)}) opened the drawer!`,
   };
 }
 
-function makeGearPuzzle(rng, gradeMode) {
+export function makeGearPuzzle(rng, gradeMode) {
   const step = gradeMode === 3 ? pick(rng, [3, 4, 6]) : pick(rng, [2, 5, 10]);
   const start = gradeMode === 3 ? step * randInt(rng, 1, 3) : step * randInt(rng, 1, 2);
   const seq = [start, start + step, start + step * 2, start + step * 3];
@@ -308,9 +315,10 @@ function makeGearPuzzle(rng, gradeMode) {
   return {
     type: 'gearPuzzle',
     subject: 'adst',
-    title: 'Clockwork Gear Box',
+    topicId: 'adst_structures',
+    title: 'Sawmill Gear Box',
     emoji: '⚙️',
-    instruction: `Place the gears onto pegs 1 → 4 by skip-counting by +${step}s, then turn the crank!`,
+    instruction: `Place gears onto pegs 1 → 4 by skip-counting by +${step}s, then turn the crank!`,
     ruleLabel: `Skip-count by +${step}s starting at ${start}`,
     step,
     start,
@@ -322,10 +330,25 @@ function makeGearPuzzle(rng, gradeMode) {
   };
 }
 
-function makeSlidingShelfPuzzle(rng, mode = 'books', gradeMode = 2) {
+export function makeSlidingShelfPuzzle(rng, mode = 'books', gradeMode = 2) {
   if (mode === 'science') {
     const setsG2 = [
       {
+        topicId: 'sci_lifecycles',
+        title: 'BC Sockeye Salmon Cycle',
+        emoji: '🐟',
+        ruleLabel: 'Order the BC Salmon Life Cycle (1st → 4th)',
+        items: [
+          { id: 'sal1', label: 'Salmon Egg', emoji: '🥚', sub: 'Under river gravel' },
+          { id: 'sal2', label: 'Alevin', emoji: '🟠', sub: 'Tiny fish with sac' },
+          { id: 'sal3', label: 'Fry', emoji: '🐠', sub: 'Swims in creek' },
+          { id: 'sal4', label: 'Adult Salmon', emoji: '🐟', sub: 'Returns to spawn!' },
+        ],
+        hint: 'Start as an Egg in the gravel, then Alevin, Fry, and Adult Salmon!',
+        why: 'Salmon cycle unlocked! Egg → Alevin → Fry → Adult Salmon.',
+      },
+      {
+        topicId: 'sci_lifecycles',
         title: 'Butterfly Terrarium',
         emoji: '🦋',
         ruleLabel: 'Order the Butterfly Life Cycle (1st → 4th)',
@@ -339,9 +362,10 @@ function makeSlidingShelfPuzzle(rng, mode = 'books', gradeMode = 2) {
         why: 'The terrarium dome unlatched! Egg → Caterpillar → Chrysalis → Butterfly.',
       },
       {
-        title: 'Water Cycle Jar Rack',
+        topicId: 'sci_water',
+        title: 'BC Water Cycle Rack',
         emoji: '💧',
-        ruleLabel: 'Order the Water Cycle (Sun → Rain → Rivers)',
+        ruleLabel: 'Order the Water Cycle (Sun → Cloud → Rain → Lake)',
         items: [
           { id: 'w1', label: 'Evaporation', emoji: '☀️', sub: 'Sun warms water' },
           { id: 'w2', label: 'Condensation', emoji: '☁️', sub: 'Forms a cloud' },
@@ -354,7 +378,22 @@ function makeSlidingShelfPuzzle(rng, mode = 'books', gradeMode = 2) {
     ];
     const setsG3 = [
       {
-        title: 'Matter & Energy Shelf',
+        topicId: 'sci_biodiversity',
+        title: 'BC Forest Food Chain',
+        emoji: '🐻',
+        ruleLabel: 'Order the BC Energy Flow (Start → Decomposer)',
+        items: [
+          { id: 'f1', label: 'Sunlight', emoji: '☀️', sub: 'Energy source' },
+          { id: 'f2', label: 'Berry Bush', emoji: '🫐', sub: 'Producer' },
+          { id: 'f3', label: 'Black Bear', emoji: '🐻', sub: 'Consumer' },
+          { id: 'f4', label: 'Forest Moss', emoji: '🍄', sub: 'Decomposer' },
+        ],
+        hint: 'Energy starts with the Sun, feeds the plant, then the bear, then moss/fungi!',
+        why: 'Food chain unlocked! Sunlight → Berry Bush → Black Bear → Moss.',
+      },
+      {
+        topicId: 'sci_matter',
+        title: 'States of Matter Shelf',
         emoji: '🧪',
         ruleLabel: 'Order from Coldest (Slowest) → Hottest (Fastest)',
         items: [
@@ -366,7 +405,7 @@ function makeSlidingShelfPuzzle(rng, mode = 'books', gradeMode = 2) {
         hint: 'Think of heating an ice cube on a stove: frozen → liquid → warmer → gas!',
         why: 'Thermal energy unlocks the dome! Ice → Cold Water → Warm Tea → Steam.',
       },
-      setsG2[1],
+      setsG2[0],
     ];
     const chosen = pick(rng, gradeMode === 3 ? setsG3 : setsG2);
     const targetOrder = chosen.items.map((it) => it.id);
@@ -377,9 +416,10 @@ function makeSlidingShelfPuzzle(rng, mode = 'books', gradeMode = 2) {
     return {
       type: 'slidingShelf',
       subject: 'science',
+      topicId: chosen.topicId,
       title: chosen.title,
       emoji: chosen.emoji,
-      instruction: 'Slide & swap the specimen jars into the right order on the brass rail!',
+      instruction: 'Slide & swap the cards into the right order!',
       ruleLabel: chosen.ruleLabel,
       items: initialItems,
       targetOrder,
@@ -434,7 +474,7 @@ function makeSlidingShelfPuzzle(rng, mode = 'books', gradeMode = 2) {
         { id: 's4', label: 'at sunset.', emoji: '🌅', sub: 'Ending' },
       ],
       hint: 'Start with WHO, then WHAT they did, then WHERE, and finish with the period!',
-      why: 'Smooth sentence unlocked the hidden compass ring!',
+      why: 'Smooth sentence unlocked the shelf!',
     },
   ];
   const chosen = pick(rng, gradeMode === 3 ? bookSetsG3 : bookSetsG2);
@@ -446,9 +486,10 @@ function makeSlidingShelfPuzzle(rng, mode = 'books', gradeMode = 2) {
   return {
     type: 'slidingShelf',
     subject: 'word',
+    topicId: 'ela_stories',
     title: 'Enchanted Bookshelf',
     emoji: '📚',
-    instruction: 'Slide & swap the wooden books along the shelf rail until they click!',
+    instruction: 'Swap the wooden books until they are in the right order!',
     ruleLabel: chosen.ruleLabel,
     items: initialItems,
     targetOrder,
@@ -457,26 +498,43 @@ function makeSlidingShelfPuzzle(rng, mode = 'books', gradeMode = 2) {
   };
 }
 
-function makeCipherWheelPuzzle(rng, mode = 'compass', gradeMode = 2) {
+export function makeCipherWheelPuzzle(rng, mode = 'compass', gradeMode = 2) {
   if (mode === 'compass') {
     const routes = gradeMode === 3
       ? [
-          { label: 'BC Coast → Rockies Journey', target: ['West', 'North', 'East'], clue: 'Coast (West) → Boreal (North) → Rockies (East)' },
-          { label: 'Island → Interior Trail', target: ['South', 'West', 'North'], clue: 'South → West → North' },
+          {
+            label: 'BC Coast to Rockies Journey',
+            target: ['West', 'North', 'East'],
+            clue: 'Coast Mountains (West) → Boreal Forest (North) → Rocky Mountains (East)!',
+          },
+          {
+            label: 'Island to Northern Lights Trail',
+            target: ['West', 'South', 'North'],
+            clue: 'Vancouver Island (West) → Southern Valleys (South) → Northern Lights (North)!',
+          },
         ]
       : [
-          { label: 'Forest Map Trail', target: ['North', 'East', 'South'], clue: 'North → East → South' },
-          { label: 'Cove Lighthouse Trail', target: ['East', 'South', 'West'], clue: 'East → South → West' },
+          {
+            label: 'BC Ocean to Mountains Trail',
+            target: ['West', 'North', 'East'],
+            clue: 'Start at the Pacific Ocean (West) → Go up to Snowy Woods (North) → Reach the Rocky Mountains (East)!',
+          },
+          {
+            label: 'Sunrise to Victoria Trail',
+            target: ['East', 'South', 'West'],
+            clue: 'Face the Sunrise (East) → Travel down to Victoria (South) → Look out at the Pacific Ocean (West)!',
+          },
         ];
     const r = pick(rng, routes);
     const dirs = ['North', 'East', 'South', 'West'];
     return {
       type: 'cipherWheel',
       subject: 'world',
+      topicId: 'soc_regions',
       mode: 'compass',
-      title: 'Antique Wooden Globe',
-      emoji: '🌍',
-      instruction: 'Turn the 3 brass compass rings to line up the secret trail from the Wall Map!',
+      title: 'BC Explorer Compass',
+      emoji: '🧭',
+      instruction: 'Turn the 3 brass compass rings to follow the BC trail clue!',
       ruleLabel: r.label,
       clueSummary: r.clue,
       rings: [
@@ -484,8 +542,8 @@ function makeCipherWheelPuzzle(rng, mode = 'compass', gradeMode = 2) {
         { label: 'Step 2', options: dirs, targetIndex: dirs.indexOf(r.target[1]), startIndex: (dirs.indexOf(r.target[1]) + 2) % 4 },
         { label: 'Step 3', options: dirs, targetIndex: dirs.indexOf(r.target[2]), startIndex: (dirs.indexOf(r.target[2]) + 3) % 4 },
       ],
-      hint: `Check your Clue Journal for the Wall Map route: ${r.clue}.`,
-      why: `Compass aligned! ${r.clue} unlocked the secret latch!`,
+      hint: `Follow the clue right above the rings: ${r.clue}`,
+      why: `Compass aligned! ${r.target.join(' → ')} unlocked the BC map seal!`,
     };
   }
 
@@ -494,11 +552,14 @@ function makeCipherWheelPuzzle(rng, mode = 'compass', gradeMode = 2) {
     { word: 'OWL', parts: ['O', 'W', 'L'], clue: 'A wise night bird in the cedar tree' },
     { word: 'SUN', parts: ['S', 'U', 'N'], clue: 'Shines warm light into our windows' },
     { word: 'MAP', parts: ['M', 'A', 'P'], clue: 'Shows North, East, South, and West' },
+    { word: 'CUB', parts: ['C', 'U', 'B'], clue: 'A baby BC black bear' },
+    { word: 'FIN', parts: ['F', 'I', 'N'], clue: 'Helps a salmon steer in the river' },
   ];
   const wordsG3 = [
     { word: 'UNLOCK', parts: ['UN-', 'LO', 'CK'], clue: 'Prefix meaning opposite of lock!' },
     { word: 'REPLAY', parts: ['RE-', 'PL', 'AY'], clue: 'Prefix meaning to play again!' },
     { word: 'BRIGHT', parts: ['BR', 'IG', 'HT'], clue: 'Filled with sunny golden light!' },
+    { word: 'UNSAFE', parts: ['UN-', 'SA', 'FE'], clue: 'Prefix meaning NOT safe!' },
   ];
   const w = pick(rng, gradeMode === 3 ? wordsG3 : wordsG2);
   const ringOpts = [
@@ -509,10 +570,11 @@ function makeCipherWheelPuzzle(rng, mode = 'compass', gradeMode = 2) {
   return {
     type: 'cipherWheel',
     subject: 'word',
+    topicId: gradeMode === 3 ? 'ela_affixes' : 'ela_phonics',
     mode: 'word',
-    title: 'Cipher Scroll Desk',
+    title: 'Word Spinner Scroll',
     emoji: '📜',
-    instruction: 'Spin the 3 brass word rings until the secret word lines up with the gold arrow!',
+    instruction: 'Spin the 3 brass rings to spell the BC riddle word!',
     ruleLabel: `Riddle: "${w.clue}"`,
     clueSummary: w.clue,
     rings: w.parts.map((part, i) => {
@@ -529,7 +591,7 @@ function makeCipherWheelPuzzle(rng, mode = 'compass', gradeMode = 2) {
   };
 }
 
-function makePrismBeamPuzzle(rng) {
+export function makePrismBeamPuzzle(rng) {
   // Guaranteed solvable 5×4 sunlit grid:
   // Start at (0,1) heading East -> hits M1 at (2,1) -> turns South -> hits M2 at (2,3) -> turns East -> sensor at (4,3)
   // Two color filter slots sit right on the beam at (1,1) and (2,2).
@@ -541,9 +603,10 @@ function makePrismBeamPuzzle(rng) {
   return {
     type: 'prismBeam',
     subject: 'science',
+    topicId: 'sci_matter',
     title: 'Rainbow Crystal Prism',
     emoji: '🔮',
-    instruction: `Rotate the mirrors to bounce the sunbeam into the crystal sensor, and slot 2 filters to make ${targetDef.emoji} ${targetDef.label}!`,
+    instruction: `Rotate the mirrors to bounce the sunbeam into the crystal sensor, and mix ${targetDef.emoji} ${targetDef.label}!`,
     cols: 5,
     rows: 4,
     start: { x: 0, y: 1, dir: 'E' },
@@ -566,7 +629,7 @@ function makePrismBeamPuzzle(rng) {
   };
 }
 
-function makeChimeRackPuzzle(rng, gradeMode) {
+export function makeChimeRackPuzzle(rng, gradeMode) {
   const len = gradeMode === 3 ? 5 : 4;
   const seq = [];
   for (let i = 0; i < len; i++) {
@@ -578,13 +641,14 @@ function makeChimeRackPuzzle(rng, gradeMode) {
   return {
     type: 'chimeRack',
     subject: 'artsPhe',
+    topicId: 'art_music_drama',
     title: 'Musical Chime Rack',
     emoji: '🎵',
-    instruction: 'Strike the hanging chimes with the mallet to play the secret melody from the room!',
+    instruction: 'Tap the rainbow chimes to play the secret melody!',
     targetSequence: seq,
     melodyLabel: labels,
     notes: CHIME_NOTES,
-    hint: `Remember: longest tube = lowest note (C), shortest tube = highest note (A). Melody: ${labels}.`,
+    hint: `Longest tube = lowest note (C), shortest tube = highest note (A). Melody: ${labels}.`,
     why: `Harmony unlocked! You played ${labels}!`,
   };
 }

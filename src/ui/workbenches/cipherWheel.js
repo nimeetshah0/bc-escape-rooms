@@ -68,7 +68,7 @@ export function mountCipherWheel(host, wb, { onSolved }) {
     const status = el('div', {
       className: 'wb-status',
       text: wb.mode === 'compass'
-        ? 'Line up the 3-step compass route from the BC Wall Map.'
+        ? 'Spin each compass ring to match Step 1, Step 2, and Step 3.'
         : 'Spin each brass ring to spell the secret word.',
     });
 
@@ -87,14 +87,20 @@ export function mountCipherWheel(host, wb, { onSolved }) {
         onSolved?.();
       } else {
         playSound('retry');
-        status.textContent = 'Seal did not click — double-check your Clue Journal!';
+        status.textContent = 'Almost! Read the clue above and try spinning the rings again!';
         ringRows.classList.remove('wb-wiggle');
         void ringRows.offsetWidth;
         ringRows.classList.add('wb-wiggle');
       }
     });
 
-    host.append(rule, readout, ringRows, status, el('div', { className: 'wb-actions' }, [checkBtn]));
+    if (wb.mode === 'compass') {
+      const clueBox = el('div', { className: 'cipher-clue-box', text: `🗺️ ${wb.clueSummary || ''}` });
+      const compassBar = el('div', { className: 'cipher-compass-bar', text: '⬆️ North  ·  ➡️ East  ·  ⬇️ South  ·  ⬅️ West' });
+      host.append(rule, clueBox, compassBar, readout, ringRows, status, el('div', { className: 'wb-actions' }, [checkBtn]));
+    } else {
+      host.append(rule, readout, ringRows, status, el('div', { className: 'wb-actions' }, [checkBtn]));
+    }
   }
 
   render();

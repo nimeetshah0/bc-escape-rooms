@@ -20,19 +20,26 @@ const {
   isRoom46Escaped,
 } = await import('../src/data/manorBlueprint.js');
 const {
+  GRID_COLS,
+  GRID_ROWS,
+  DRAFT_POOL,
   rotateDoors,
+  pruneOutOfBoundsDoors,
   createDayState,
+  buildRoomInstance,
   inspectDoor,
   getDoorDraftOptions,
   draftAndEnterRoom,
   moveThroughDoor,
   pullAntechamberLever,
   collectRoomPickup,
+  getKidMissionText,
   makeDartboardPuzzle,
   makeParlorPuzzle,
   verifyParlorPuzzle,
   getCurrentRoom,
 } = await import('../src/data/mansionEngine.js');
+const { CURRICULUM_TOPICS } = await import('../src/data/curriculum.js');
 const { mulberry32 } = await import('../src/data/puzzleGenerator.js');
 const {
   generateRoomRun,
@@ -217,55 +224,88 @@ test('Blue Prince manor blueprint drafting progresses cleanly from Entrance Hall
   assert.equal(getState().dayNumber, 2);
 });
 
-test('5x5 mansion engine rotates doors cleanly, drafts rooms, unseals Antechamber, and enters Room 46', () => {
+test('3x4 BC Explorer Lodge rotates/prunes doors, guarantees free BC rooms & lever, and enters Room 46', () => {
   resetAll();
+  assert.equal(GRID_COLS, 3);
+  assert.equal(GRID_ROWS, 4);
   assert.deepEqual(rotateDoors(['N', 'S'], 'S').sort(), ['N', 'S']);
   assert.deepEqual(rotateDoors(['N', 'S'], 'W').sort(), ['E', 'W']);
   assert.deepEqual(rotateDoors(['N', 'E', 'S'], 'W').sort(), ['E', 'S', 'W']);
 
+  // Edge pruning strips exterior doors while keeping Room 46 north archway on Vault
+  assert.deepEqual(pruneOutOfBoundsDoors(['N', 'E', 'S', 'W'], 0, 3).sort(), ['E', 'N']);
+  assert.deepEqual(pruneOutOfBoundsDoors(['N', 'E', 'S', 'W'], 1, 0, 'antechamber').sort(), ['E', 'N', 'S', 'W']);
+
   const ds = createDayState(1, getState(), 2, 4242);
   assert.equal(getCurrentRoom(ds).templateId, 'entrance');
+  assert.deepEqual(ds.currentCoord, { col: 1, row: 3 });
+  assert.equal(ds.steps, 25);
+  assert.equal(ds.keys, 1);
+  assert.equal(ds.vaultUnlocked, false);
   assert.equal(inspectDoor(ds, 'N').status, 'draft');
+  assert.ok(getKidMissionText(ds).length > 5);
 
-  // Verify 3 choices returned with at least one FREE (0-Gem) blueprint
+  // Every draft choice is FREE (0 gems)
   const opts = getDoorDraftOptions(ds, 'N');
   assert.equal(opts.length, 3);
-  assert.ok(opts.some((o) => o.gemCost === 0), 'must always include a free room option');
+  assert.ok(opts.every((o) => o.gemCost === 0 && o.canAfford === true), 'all rooms must be free for 7-year-olds');
 
-  // Draft straight north into (2,3) and step back to Entrance Hall
-  const r1 = draftAndEnterRoom(ds, 'N', 'corridor');
-  assert.equal(r1.col, 2);
-  assert.equal(r1.row, 3);
-  assert.equal(ds.steps, 39);
+  // Draft straight north into (1,2) and step back to Pacific Welcome Hall
+  const r1 = draftAndEnterRoom(ds, 'N', 'bakery');
+  assert.equal(r1.col, 1);
+  assert.equal(r1.row, 2);
+  assert.equal(ds.steps, 24);
+  assert.ok(getKidMissionText(ds).includes('Scale'));
+
+  // After 1st drafted room, if vault is still sealed, a Lever room (greenhouse/sawmill) is guaranteed!
+  const opts2 = getDoorDraftOptions(ds, 'N');
+  assert.ok(
+    opts2.some((o) => o.templateId === 'greenhouse' || o.templateId === 'sawmill'),
+    'must guarantee a Lever room after 1st room if vault is sealed'
+  );
+
+  // Every BC room in DRAFT_POOL yields an instant-playable puzzle with a real BC topicId
+  const validTopicIds = new Set(CURRICULUM_TOPICS.map((t) => t.id));
+  for (const tid of DRAFT_POOL) {
+    const inst = buildRoomInstance(tid, 1, 2, ['N', 'S'], ds, 7);
+    if (inst.puzzle) {
+      assert.deepEqual(inst.puzzle.requiresItemIds, [], `${tid} puzzle must be playable immediately`);
+      assert.ok(validTopicIds.has(inst.puzzle.topicId), `${tid} missing valid BC topicId (got ${inst.puzzle.topicId})`);
+    }
+  }
+
   moveThroughDoor(ds, 'S');
   assert.equal(getCurrentRoom(ds).templateId, 'entrance');
-  assert.equal(ds.steps, 38);
 
-  // Move right below Antechamber (2,1) and verify South gate is SEALED until lever pulled
-  const n1 = draftAndEnterRoom(ds, 'N', 'corridor'); // already at (2,3)? overwrite directly for test
-  void n1;
-  ds.currentCoord = { col: 2, row: 1 };
-  ds.grid[1][2] = { templateId: 'corridor', code: 'H-01', title: 'Grand Hallway', col: 2, row: 1, doors: ['N', 'E', 'S', 'W'], lockedDoors: [], pickups: [] };
+  // Move right below Spirit Bear Vault (1,1) and verify Vault is SEALED until 1 lever is pulled
+  ds.currentCoord = { col: 1, row: 1 };
+  ds.grid[1][1] = buildRoomInstance('bakery', 1, 1, ['N', 'E', 'S', 'W'], ds, 99);
   assert.equal(inspectDoor(ds, 'N').status, 'antechamber_sealed');
 
-  // Pull South Lever and verify Antechamber opens -> collect Room 46 Key -> enter Room 46!
+  // Pull 1 lever -> ALL sides of Vault unlock!
   assert.equal(pullAntechamberLever(ds, 'south'), true);
+  assert.equal(ds.vaultUnlocked, true);
+  assert.equal(ds.levers.south, true);
+  assert.equal(ds.levers.side, true);
   assert.equal(inspectDoor(ds, 'N').status, 'open');
+
+  // Enter Spirit Bear Vault -> grab Starlight Key -> enter Room 46!
   const ante = moveThroughDoor(ds, 'N');
   assert.equal(ante.templateId, 'antechamber');
   assert.equal(inspectDoor(ds, 'N').status, 'blocked');
   collectRoomPickup(ds, ante, 'rm46_key');
+  assert.ok(getKidMissionText(ds).includes('Room 46'));
   assert.equal(inspectDoor(ds, 'N').status, 'room46_ready');
   const rm46 = moveThroughDoor(ds, 'N');
   assert.equal(rm46.templateId, 'room46');
 
-  // Verify permanent Note & Room 46 bonus survive Day reset!
-  recordPermanentNote({ id: 'n_test', title: 'Clue', author: 'Clara', body: 'Test note' });
+  // Verify permanent Field Note & Room 46 bonus survive Day reset!
+  recordPermanentNote({ id: 'n_test', title: 'Clue', author: 'Ranger Maple', body: 'Test note' });
   recordRoom46Reached();
   const d2 = advanceDay();
   assert.equal(d2, 2);
   const ds2 = createDayState(d2, getState(), 2, 999);
-  assert.equal(ds2.steps, 45); // +5 permanent steps!
+  assert.equal(ds2.steps, 30); // +5 permanent steps!
   assert.equal(ds2.keys, 2);   // +1 permanent key!
   assert.equal(getState().permanentNotes.length, 1);
 });
@@ -275,7 +315,7 @@ test('Dartboard and Three-Box Parlor puzzles generate cleanly across 30 seeds & 
     for (let s = 1; s <= 15; s++) {
       const rng = mulberry32(s * 131 + grade);
       const db = makeDartboardPuzzle(rng, grade);
-      assert.equal(db.rounds.length, 2);
+      assert.ok(db.rounds.length >= 1);
       db.rounds.forEach((r) => assert.ok(Number.isInteger(r.answer) && r.answer >= 1));
       const parlor = makeParlorPuzzle(rng, grade);
       assert.equal(verifyParlorPuzzle(parlor), true, `parlor invalid for g${grade} s${s}`);

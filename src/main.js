@@ -22,7 +22,7 @@ import {
   buyCommissaryItem,
 } from './data/mansionEngine.js';
 import * as gameState from './state/gameState.js';
-import { playSound, stopSpeaking, installAudioUnlock } from './audio/sound.js';
+import { playSound, speakText, stopSpeaking, installAudioUnlock } from './audio/sound.js';
 import { createSceneManager } from './engine/sceneManager.js';
 import { buildMansionRoom } from './engine/mansionRoomBuilder.js';
 import { createFpController } from './engine/fpController.js';
@@ -149,25 +149,27 @@ function bootstrap() {
     if (target.kind === 'door') {
       const info = inspectDoor(dayState, target.dir);
       btn.textContent = info.status === 'draft'
-        ? `[ DRAFT ]  ${target.dir} DOORWAY`
+        ? `[ PICK ROOM ]`
         : info.status === 'locked'
-          ? `[ UNLOCK · 1 KEY ]  ${target.dir} DOOR`
+          ? `[ UNLOCK DOOR 🔑 ]`
           : info.status === 'antechamber_sealed'
-            ? `[ SEALED ]  ANTECHAMBER GATE`
+            ? `[ VAULT SEALED ⚡ ]`
             : info.status === 'room46_ready'
-              ? `[ ENTER ]  ★ ROOM 46 ★`
-              : `[ OPEN ]  ${info.neighbor?.title?.toUpperCase() || 'ENTER'}`;
+              ? `[ ★ ENTER ROOM 46 ★ ]`
+              : info.neighbor?.templateId === 'antechamber'
+                ? `[ ENTER VAULT 🐻 ]`
+                : `[ ENTER ] ${info.neighbor?.title?.toUpperCase() || 'ROOM'}`;
     } else if (target.kind === 'pickup') {
-      btn.textContent = `[ TAKE ]  ${target.spec.title.toUpperCase()}`;
+      btn.textContent = `[ PICK UP ] ${target.spec.title.toUpperCase()}`;
     } else if (target.kind === 'note') {
-      btn.textContent = `[ READ ]  ESTATE NOTE`;
+      btn.textContent = `[ READ NOTE ]`;
     } else if (target.kind === 'lever') {
-      btn.textContent = `[ PULL ]  ${target.spec.title.toUpperCase()}`;
+      btn.textContent = `[ PULL RED LEVER ⚡ ]`;
     } else if (target.kind === 'puzzle') {
       const cur = getCurrentRoom(dayState);
       btn.textContent = cur?.puzzleSolved
-        ? `[ SOLVED ]  ${target.spec.title.toUpperCase()}`
-        : `[ INSPECT ]  ${target.spec.title.toUpperCase()}`;
+        ? `[ SOLVED ✓ ] ${target.spec.title.toUpperCase()}`
+        : `[ PLAY PUZZLE ] ${target.spec.title.toUpperCase()}`;
     }
     btn.addEventListener('click', () => handleInteract(target));
     inspectPromptRoot.appendChild(btn);
@@ -188,7 +190,7 @@ function bootstrap() {
       if (info.status === 'locked') {
         if (dayState.keys < 1) {
           playSound('retry');
-          hud?.showToast('🔑 Locked door! Find a Brass Key in the Billiard Room, Closet, or Commissary.');
+          hud?.showToast('🔑 Locked door! Solve a BC room puzzle to earn a Golden Key.');
           return;
         }
         hands.triggerAction('unlockKey');
@@ -264,7 +266,7 @@ function bootstrap() {
       }
       if (cur.lever.pulled) {
         playSound('tap');
-        hud?.showToast('✅ This Antechamber Lever is already pulled!');
+        hud?.showToast('✅ You already pulled this Red Vault Lever!');
         return;
       }
       hands.triggerAction('grab');
@@ -272,9 +274,7 @@ function bootstrap() {
       hud?.showComicPop('KA-CHUNK!', 'rose');
       pullAntechamberLever(dayState, target.leverId);
       currentRoomObj?.markLeverPulled();
-      hud?.showToast(target.leverId === 'south'
-        ? '⚡ SOUTH ANTECHAMBER GATE UNSEALED! Head North to AC-45!'
-        : '⚡ EAST & WEST ANTECHAMBER GATES UNSEALED!');
+      hud?.showToast('🔓 SPIRIT BEAR VAULT UNLOCKED! Head to the top center room!');
       hud?.render();
       return;
     }
@@ -356,18 +356,27 @@ function bootstrap() {
     card.className = 'victory-card';
     card.innerHTML = `
       <div style="font-size:3rem;">🌙</div>
-      <h2 style="margin:0;font-family:var(--font-serif);">End of Day ${dayState.dayNumber}</h2>
-      <p style="margin:0;font-family:var(--font-serif);color:var(--ink-muted);">You ran out of Steps! The manor shifts overnight, but all saved Estate Notes and BC learning progress remain forever.</p>
+      <h2 style="margin:0;font-family:var(--font-serif);">Time for Campfire Rest!</h2>
+      <p style="margin:0;font-family:var(--font-serif);color:var(--ink-muted);">You used all your Steps for Day ${dayState.dayNumber}. Good news — all your BC Field Notes and learned puzzles are saved forever!</p>
     `;
+    const btnRow = document.createElement('div');
+    btnRow.style.cssText = 'display:flex;gap:8px;justify-content:center;flex-wrap:wrap;';
+    const readBtn = document.createElement('button');
+    readBtn.type = 'button';
+    readBtn.className = 'ui-btn';
+    readBtn.textContent = '🗣️ Read Aloud';
+    readBtn.addEventListener('click', () => speakText(`Time for campfire rest! You used all your steps for Day ${dayState.dayNumber}. All your BC Field Notes are saved forever!`));
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'ui-btn ui-btn-gold';
-    btn.textContent = `🌅 Begin Day ${dayState.dayNumber + 1}`;
+    btn.textContent = `🌅 Start Day ${dayState.dayNumber + 1}`;
     btn.addEventListener('click', () => {
+      stopSpeaking();
       victoryRoot.hidden = true;
       startNewDay();
     });
-    card.appendChild(btn);
+    btnRow.append(readBtn, btn);
+    card.appendChild(btnRow);
     victoryRoot.appendChild(card);
     victoryRoot.hidden = false;
     updateControlsActive();
@@ -381,19 +390,28 @@ function bootstrap() {
     const card = document.createElement('div');
     card.className = 'victory-card';
     card.innerHTML = `
-      <div style="font-size:3.2rem;">👑</div>
+      <div style="font-size:3.2rem;">🌌</div>
       <h2 style="margin:0;font-family:var(--font-serif);">Welcome to Room 46!</h2>
-      <p style="margin:0;font-family:var(--font-serif);color:var(--ink);">You uncovered Grandma Clara’s hidden Starlight Observatory on Day ${dayState.dayNumber}! From now on, every Day starts with <strong>+${reward.permanentKeysBonus} Brass Key</strong> and <strong>+${reward.permanentStepsBonus} extra Steps</strong>.</p>
+      <p style="margin:0;font-family:var(--font-serif);color:var(--ink);">Hooray! You explored BC Explorer Lodge and found the Northern Lights Observatory on Day ${dayState.dayNumber}! From now on, every Day starts with <strong>+${reward.permanentKeysBonus} Golden Key</strong> and <strong>+${reward.permanentStepsBonus} extra Steps</strong>.</p>
     `;
+    const btnRow = document.createElement('div');
+    btnRow.style.cssText = 'display:flex;gap:8px;justify-content:center;flex-wrap:wrap;';
+    const readBtn = document.createElement('button');
+    readBtn.type = 'button';
+    readBtn.className = 'ui-btn';
+    readBtn.textContent = '🗣️ Read Aloud';
+    readBtn.addEventListener('click', () => speakText(`Hooray! Welcome to Room 46, the Northern Lights Observatory! You earned permanent extra keys and steps for every new day!`));
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'ui-btn ui-btn-gold';
-    btn.textContent = `🌅 Begin Day ${dayState.dayNumber + 1}`;
+    btn.textContent = `🌅 Play Day ${dayState.dayNumber + 1}`;
     btn.addEventListener('click', () => {
+      stopSpeaking();
       victoryRoot.hidden = true;
       startNewDay();
     });
-    card.appendChild(btn);
+    btnRow.append(readBtn, btn);
+    card.appendChild(btnRow);
     victoryRoot.appendChild(card);
     victoryRoot.hidden = false;
     updateControlsActive();
@@ -406,7 +424,7 @@ function bootstrap() {
     hud?.clearToasts();
     hub?.hide();
     loadCurrentRoom3D('S');
-    hud?.showToast(`🌅 Day ${nextDay} begins! Open a door in the Entrance Hall to draft your estate.`);
+    hud?.showToast(`🌅 Day ${nextDay} starts! Open a door to pick your first BC room.`);
   }
 
   function enterFreshEstate() {
@@ -415,7 +433,7 @@ function bootstrap() {
     hud?.clearToasts();
     hub?.hide();
     loadCurrentRoom3D('S');
-    hud?.showToast(`🚪 Welcome to the Entrance Hall! Tap West, North, or East doors to draft rooms.`);
+    hud?.showToast(`🏕️ Welcome to BC Explorer Lodge! Tap any door to pick a BC room.`);
   }
 
   function openHub() {
@@ -444,10 +462,14 @@ function bootstrap() {
       const t = currentRoomObj?.getInteractableById('puzzle:main');
       if (t) { controller.faceTarget(t); hud?.showToast(`✨ Try the ${cur.puzzle.title}!`); return; }
     }
-    const northDoor = currentRoomObj?.getInteractableById('door:N') || currentRoomObj?.interactables?.find((x) => x.kind === 'door');
-    if (northDoor) {
-      controller.faceTarget(northDoor);
-      hud?.showToast('🧭 Head through the doorway to draft deeper toward AC-45 (Room 46)!');
+    const doorN = currentRoomObj?.getInteractableById('door:N');
+    const doorAny = currentRoomObj?.interactables?.find((x) => x.kind === 'door');
+    const nextDoor = doorN || doorAny;
+    if (nextDoor) {
+      controller.faceTarget(nextDoor);
+      hud?.showToast(dayState.vaultUnlocked
+        ? '🔓 Vault is OPEN! Head toward the 🐻 Spirit Bear Vault at the top!'
+        : '🧭 Open this door to build closer to the 🐻 Vault & find 1 Red Lever!');
     }
   }
 
@@ -456,8 +478,8 @@ function bootstrap() {
       const entered = draftAndEnterRoom(dayState, dir, templateId);
       if (entered) {
         loadCurrentRoom3D(OPPOSITE[dir]);
-        hud?.showComicPop('DRAFTED!', 'sky');
-        if (templateId === 'bedroom') hud?.showToast('🛏️ Rested in the Sunlit Bedroom (+8 Steps!).');
+        hud?.showComicPop('BUILT!', 'sky');
+        if (templateId === 'cabin') hud?.showToast('🏕️ Cozy Cabin rest! +8 Steps restored!');
       }
       updateControlsActive();
     },
@@ -496,7 +518,7 @@ function bootstrap() {
       const rewardMsg = applyPuzzleReward(dayState, cur);
       gameState.recordClueSolved({
         subject: wb.subject || 'math',
-        topicId: `${cur?.templateId}_${wb.type}`,
+        topicId: wb.topicId || `${cur?.templateId}_${wb.type}`,
         prompt: `${wb.title}:${cur?.seed}`,
       });
       sceneManager.spawnBurst({ x: 0, y: 1.4, z: 0 }, 0xfde047, 22);

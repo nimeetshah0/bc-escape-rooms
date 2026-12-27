@@ -31,11 +31,14 @@ const ROOM_H = 4.3;
 
 const GLB_FOR_ROOM = {
   bakery: { url: './models/bakery_artifacts.glb', part: 'BalanceScale', scale: 1.4 },
-  commissary: { url: './models/bakery_artifacts.glb', part: 'CashRegister', scale: 1.45 },
-  study: { url: './models/library_artifacts.glb', part: 'EnchantedBookshelf', scale: 1.25 },
+  market: { url: './models/bakery_artifacts.glb', part: 'CashRegister', scale: 1.45 },
+  sawmill: { url: './models/bakery_artifacts.glb', part: 'GearToyBox', scale: 1.45 },
+  library: { url: './models/library_artifacts.glb', part: 'EnchantedBookshelf', scale: 1.25 },
+  storyroom: { url: './models/library_artifacts.glb', part: 'CipherScrollDesk', scale: 1.4 },
+  maproom: { url: './models/library_artifacts.glb', part: 'WoodenGlobe', scale: 1.42 },
   greenhouse: { url: './models/greenhouse_artifacts.glb', part: 'CrystalPrismStand', scale: 1.48 },
-  utility: { url: './models/bakery_artifacts.glb', part: 'GearToyBox', scale: 1.45 },
-  gallery: { url: './models/greenhouse_artifacts.glb', part: 'RainbowChimeRack', scale: 1.45 },
+  tidepool: { url: './models/greenhouse_artifacts.glb', part: 'ButterflyTerrarium', scale: 1.38 },
+  music: { url: './models/greenhouse_artifacts.glb', part: 'RainbowChimeRack', scale: 1.45 },
 };
 
 function hydrateGroundedPart(gltf, partName, toonGrad, inkHullMat) {
@@ -294,7 +297,12 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
   const brassMat = trackMat(new THREE.MeshToonMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.16, gradientMap: toonGrad }));
   const marbleTex = trackTex(makeCheckeredTex());
   const marbleMat = trackMat(new THREE.MeshToonMaterial({ map: marbleTex, gradientMap: toonGrad }));
-  const vistaTex = trackTex(createExteriorVistaTexture(THREE, roomInst.templateId === 'greenhouse' ? 'greenhouse' : roomInst.templateId === 'room46' ? 'attic' : 'bakery'));
+  const vistaTheme = (roomInst.templateId === 'greenhouse' || roomInst.templateId === 'tidepool' || roomInst.templateId === 'cabin')
+    ? 'greenhouse'
+    : (roomInst.templateId === 'room46' || roomInst.templateId === 'maproom' || roomInst.templateId === 'music')
+      ? 'attic'
+      : 'bakery';
+  const vistaTex = trackTex(createExteriorVistaTexture(THREE, vistaTheme));
   const vistaMat = trackMat(new THREE.MeshBasicMaterial({ map: vistaTex }));
   const rayTex = trackTex(createSunbeamRayTexture(THREE));
   const rayMat = trackMat(new THREE.MeshBasicMaterial({ map: rayTex, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
@@ -354,44 +362,42 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
 
     const hasDoor = roomInst.doors?.includes(dir);
     if (hasDoor) {
-      // Determine door status plaque dynamically
-      let topText = 'UNEXPLORED';
-      let subText = 'Draft Blueprint →';
+      // Determine door status plaque dynamically (7-year-old friendly labels!)
+      let topText = 'NEW DOOR';
+      let subText = 'Pick a Room →';
       let bgHex = '#0f2752';
       let accentHex = '#fde68a';
       let sealed = false;
 
       if (dayState.inRoom46 && dir === 'S') {
-        topText = 'AC-45';
-        subText = 'The Antechamber';
+        topText = 'SPIRIT BEAR VAULT';
+        subText = 'Back to Vault';
       } else if (roomInst.templateId === 'antechamber' && dir === 'N') {
-        topText = 'ROOM 46';
-        subText = dayState.tools?.room46Key ? '★ Observatory ★' : 'Requires Master Key';
+        topText = '★ ROOM 46 ★';
+        subText = dayState.tools?.room46Key ? 'Northern Lights!' : 'Grab Starlight Key';
         bgHex = '#1e1b4b';
       } else {
         const next = getNeighborCoord(roomInst.col, roomInst.row, dir);
         const nb = next ? dayState.grid?.[next.row]?.[next.col] : null;
         if (nb?.templateId === 'antechamber') {
-          const entrySide = OPPOSITE[dir];
-          const isOpen = entrySide === 'S' ? dayState.levers.south : dayState.levers.side;
-          if (!isOpen) {
+          if (!dayState.vaultUnlocked) {
             sealed = true;
-            topText = 'SEALED GATE';
-            subText = 'Find Manor Lever';
+            topText = 'VAULT SEALED';
+            subText = 'Pull 1 Red Lever';
             bgHex = '#3f1d1d';
             accentHex = '#fca5a5';
           } else {
-            topText = 'AC-45 · OPEN';
-            subText = 'The Antechamber';
+            topText = 'VAULT OPEN!';
+            subText = 'Spirit Bear Vault';
             bgHex = '#064e3b';
           }
         } else if (roomInst.lockedDoors?.includes(dir)) {
-          topText = 'LOCKED';
-          subText = 'Needs 1 Brass Key';
+          topText = 'LOCKED DOOR';
+          subText = 'Needs 1 Golden Key';
           bgHex = '#581c0c';
         } else if (nb) {
-          topText = nb.code;
-          subText = nb.title;
+          topText = nb.title.toUpperCase();
+          subText = nb.subjectBadge || 'Open Room';
           bgHex = '#1e3a8a';
         }
       }
@@ -682,44 +688,49 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
     });
   }
 
-  // --- Loose 3D Collectible Pickups (Keys, Gems, Coins, Apples, Magnifier, Room 46 Key!) ---
+  // --- Loose 3D Collectible Pickups (Vault Starlight Key sits front-and-center!) ---
   const uncollected = (roomInst.pickups || []).filter((p) => !p.collected);
   uncollected.forEach((p, idx) => {
-    const px = 2.65 - idx * 0.95;
-    const pz = 2.45;
-    addContactShadow(px, pz, 0.95);
-    const st = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.32, 0.72, 12)), trimMat);
-    st.position.set(px, 0.36, pz);
+    const isCenterVaultKey = roomInst.templateId === 'antechamber' && p.kind === 'room46Key';
+    const px = isCenterVaultKey ? 0 : 2.65 - idx * 0.95;
+    const pz = isCenterVaultKey ? 0 : 2.45;
+    addContactShadow(px, pz, isCenterVaultKey ? 1.4 : 0.95);
+    const st = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(isCenterVaultKey ? 0.42 : 0.28, isCenterVaultKey ? 0.48 : 0.32, isCenterVaultKey ? 0.92 : 0.72, 12)),
+      isCenterVaultKey ? brassMat : trimMat
+    );
+    st.position.set(px, isCenterVaultKey ? 0.46 : 0.36, pz);
     st.castShadow = true;
     addInk(st);
     root.add(st);
 
     const holder = new THREE.Group();
-    holder.position.set(px, 0.96, pz);
+    const baseY = isCenterVaultKey ? 1.24 : 0.96;
+    holder.position.set(px, baseY, pz);
     const mesh = makePickupMesh(p.kind, trackGeo, trackMat, toonGrad, addComicOutline);
     holder.add(mesh);
 
     const hitId = `pickup:${p.id}`;
-    const hitMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 1.1, 0.95)), trackMat(new THREE.MeshBasicMaterial({ visible: false })));
+    const hitMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.1, 1.25, 1.1)), trackMat(new THREE.MeshBasicMaterial({ visible: false })));
     hitMesh.userData.interactId = hitId;
     holder.add(hitMesh);
     root.add(holder);
 
-    pickupMeshes.set(p.id, { holder, mesh, baseY: 0.96, hitId });
+    pickupMeshes.set(p.id, { holder, mesh, baseY, hitId });
     interactables.push({
       id: hitId,
       kind: 'pickup',
       pickupId: p.id,
       spec: { id: hitId, title: p.label, emoji: p.emoji },
-      position: new THREE.Vector3(px, 0.96, pz),
-      lookTarget: new THREE.Vector3(px, 0.96, pz),
+      position: new THREE.Vector3(px, baseY, pz),
+      lookTarget: new THREE.Vector3(px, baseY, pz),
       hitMesh,
-      radius: 2.9,
+      radius: 3.1,
     });
   });
 
-  // Living Greenhouse Butterflies
-  if (roomInst.templateId === 'greenhouse') {
+  // Living Greenhouse & Tidepool Butterflies
+  if (roomInst.templateId === 'greenhouse' || roomInst.templateId === 'tidepool') {
     [0xf472b6, 0x38bdf8, 0xfacc15].forEach((hex, idx) => {
       const bf = new THREE.Group();
       const wm = trackMat(new THREE.MeshToonMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.32, gradientMap: toonGrad, side: THREE.DoubleSide }));

@@ -1,12 +1,13 @@
 /* =====================================================================
-   Mystery Manor — Authentic Blue Prince HUD Resource Strip & Satchel
-   Top Left:  DAY N · 👣 Steps · 🔑 Keys · 💎 Gems · 🪙 Coins
-   Top Right: MAP · NOTES (N) · HINT · VOICE · SOUND · ☕
-   Bottom:    Current Room Code/Title + Permanent Tools Satchel
+   BC Explorer Lodge — Kid-Friendly Comic HUD & Mission Banner
+   Top Left:   DAY N · STEPS N · 🔑 N · 🔒 VAULT / 🔓 VAULT OPEN!
+   Top Right:  🗺 MAP · 📓 N · 💡 Guide · 🗣️ · ☕
+   Top Center: Clear 1-line next-step Mission Banner for a 7-year-old
+   Bottom:     Current Room + Starlight Key indicator
    ===================================================================== */
 
 import { getState } from '../state/gameState.js';
-import { getCurrentRoom } from '../data/mansionEngine.js';
+import { getCurrentRoom, getKidMissionText } from '../data/mansionEngine.js';
 import { playSound } from '../audio/sound.js';
 
 function el(tag, attrs = {}, children = []) {
@@ -68,12 +69,15 @@ export function initHud(hostEl, callbacks = {}) {
     estateBtn.setAttribute('aria-label', 'Return to Title');
     estateBtn.addEventListener('click', () => { playSound('tap'); callbacks.onOpenHub?.(); });
 
+    const vaultOpen = Boolean(ds.vaultUnlocked);
     const resStrip = el('div', { className: 'hud-pill res-strip' }, [
       el('span', { className: 'res-chip is-day', text: `DAY ${ds.dayNumber}` }),
-      el('span', { className: `res-chip is-steps${ds.steps <= 8 ? ' is-low' : ''}`, text: `STEPS ${ds.steps}` }),
+      el('span', { className: `res-chip is-steps${ds.steps <= 6 ? ' is-low' : ''}`, text: `STEPS ${ds.steps}` }),
       el('span', { className: 'res-chip', text: `🔑 ${ds.keys}` }),
-      el('span', { className: 'res-chip', text: `💎 ${ds.gems}` }),
-      el('span', { className: 'res-chip', text: `🪙 ${ds.coins}¢` }),
+      el('span', {
+        className: `res-chip ${vaultOpen ? 'is-vault-open' : 'is-vault-locked'}`,
+        text: vaultOpen ? '🔓 VAULT OPEN!' : '🔒 VAULT',
+      }),
     ]);
 
     const mapBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: '🗺 MAP' });
@@ -81,11 +85,11 @@ export function initHud(hostEl, callbacks = {}) {
 
     const noteCount = (state.permanentNotes || []).length;
     const notesBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: `📓 ${noteCount}` });
-    notesBtn.setAttribute('aria-label', `Notebook (${noteCount} notes)`);
+    notesBtn.setAttribute('aria-label', `BC Field Notes (${noteCount})`);
     notesBtn.addEventListener('click', () => { playSound('tap'); callbacks.onOpenNotes?.(); });
 
-    const hintBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: 'Hint' });
-    hintBtn.addEventListener('click', () => { playSound('tap'); callbacks.onGuideNext?.(); });
+    const guideBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: '💡 Guide' });
+    guideBtn.addEventListener('click', () => { playSound('tap'); callbacks.onGuideNext?.(); });
 
     const voiceMuted = Boolean(state.narrationMuted);
     const voiceBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: voiceMuted ? '🔇' : '🗣️' });
@@ -98,21 +102,26 @@ export function initHud(hostEl, callbacks = {}) {
 
     const topRow = el('div', { className: 'hud-row' }, [
       el('div', { className: 'hud-group' }, [estateBtn, resStrip]),
-      el('div', { className: 'hud-group' }, [mapBtn, notesBtn, hintBtn, voiceBtn, parentBtn]),
+      el('div', { className: 'hud-group' }, [mapBtn, notesBtn, guideBtn, voiceBtn, parentBtn]),
     ]);
+
+    const missionText = getKidMissionText(ds);
+    const missionBar = missionText
+      ? el('div', { className: 'hud-mission-bar', role: 'status', text: missionText })
+      : null;
+
+    const topStack = el('div', { className: 'hud-top-stack' }, [topRow, missionBar].filter(Boolean));
 
     const tools = [];
-    tools.push(el('span', { className: 'satchel-room', text: `${cur?.code || 'E-00'} · ${(cur?.title || 'Entrance Hall').toUpperCase()}` }));
-    if (ds.tools?.magnifier) tools.push(el('span', { className: 'satchel-tool', text: '🔍 Lens' }));
-    if (ds.tools?.room46Key) tools.push(el('span', { className: 'satchel-tool is-gold', text: '👑 Room 46 Key' }));
-    if (ds.levers?.south) tools.push(el('span', { className: 'satchel-tool is-ok', text: 'S-Gate Open' }));
-    if (ds.levers?.side) tools.push(el('span', { className: 'satchel-tool is-ok', text: 'E/W-Gate Open' }));
+    tools.push(el('span', { className: 'satchel-room', text: `${cur?.emoji || '🏕️'} ${(cur?.title || 'Pacific Welcome Hall').toUpperCase()}` }));
+    if (ds.tools?.room46Key) tools.push(el('span', { className: 'satchel-tool is-gold', text: '👑 Starlight Key' }));
+    else if (vaultOpen) tools.push(el('span', { className: 'satchel-tool is-ok', text: '🔓 Vault Unlocked' }));
 
     const bottomWrap = el('div', { className: 'hud-bottom' }, [
-      el('div', { className: 'inventory-bar', 'aria-label': 'Current wing and tools' }, tools),
+      el('div', { className: 'inventory-bar', 'aria-label': 'Current BC Lodge room' }, tools),
     ]);
 
-    hostEl.append(topRow, bottomWrap);
+    hostEl.append(topStack, bottomWrap);
   }
 
   function bind(dayStateGetter) {

@@ -86,16 +86,24 @@ export function initParentCorner(dialogEl, confirmDialogEl, { onChange } = {}) {
       ]);
     });
 
-    const roomRows = ESCAPE_ROOMS.map((r) => {
-      const rec = s.roomsCompleted[r.id] || { wins: 0, bestSec: null };
-      return el('div', { className: 'pillar-card' }, [
-        el('div', { text: `${r.emoji} ${r.shortTitle}` }),
-        el('div', {
-          style: 'font-size:0.78rem;color:var(--ink-muted);margin-top:4px;',
-          text: rec.wins > 0 ? `Escaped ×${rec.wins}${rec.bestSec ? ` · Best ${rec.bestSec}s` : ''}` : 'Not escaped yet',
-        }),
-      ]);
-    });
+    const lodgeRecords = el('div', { className: 'pillar-grid' }, [
+      el('div', { className: 'pillar-card' }, [
+        el('div', { text: '🌅 Current Day' }),
+        el('div', { style: 'font-size:0.78rem;color:var(--ink-muted);margin-top:4px;', text: `Day ${s.dayNumber || 1}` }),
+      ]),
+      el('div', { className: 'pillar-card' }, [
+        el('div', { text: '🌌 Room 46 Discoveries' }),
+        el('div', { style: 'font-size:0.78rem;color:var(--ink-muted);margin-top:4px;', text: `${s.room46Wins || 0} times` }),
+      ]),
+      el('div', { className: 'pillar-card' }, [
+        el('div', { text: '📓 BC Field Notes' }),
+        el('div', { style: 'font-size:0.78rem;color:var(--ink-muted);margin-top:4px;', text: `${(s.permanentNotes || []).length} saved` }),
+      ]),
+      el('div', { className: 'pillar-card' }, [
+        el('div', { text: '✨ BC Puzzles Solved' }),
+        el('div', { style: 'font-size:0.78rem;color:var(--ink-muted);margin-top:4px;', text: `${s.totalSolved || 0} total` }),
+      ]),
+    ]);
 
     const resetBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm ui-btn-danger', text: 'Reset Progress' });
     resetBtn.addEventListener('click', openConfirmReset);
@@ -112,8 +120,8 @@ export function initParentCorner(dialogEl, confirmDialogEl, { onChange } = {}) {
       ]),
       el('div', { style: 'font-weight:900;font-size:0.9rem;', text: `BC Curriculum Progress (${summary.masteredTopics}/${summary.totalTopics} units mastered · 3+ clues each)` }),
       el('div', { className: 'pillar-grid' }, pillarCards),
-      el('div', { style: 'font-weight:900;font-size:0.9rem;', text: 'Escape Room Records' }),
-      el('div', { className: 'pillar-grid' }, roomRows),
+      el('div', { style: 'font-weight:900;font-size:0.9rem;', text: 'BC Explorer Lodge Records' }),
+      lodgeRecords,
       el('div', { style: 'display:flex;justify-content:flex-end;' }, [resetBtn]),
     ]));
   }

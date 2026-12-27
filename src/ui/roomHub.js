@@ -1,10 +1,10 @@
 /* =====================================================================
-   Mystery Manor — Blue Prince Estate Entrance Title Screen
-   Invites the player directly into the shifting 5×5 manor on Day N!
+   BC Explorer Lodge — Kid-Friendly Comic Title Screen
+   Invites 7- & 8-year-olds directly into the 3×4 shifting BC lodge!
    ===================================================================== */
 
 import { getState, setOption } from '../state/gameState.js';
-import { playSound } from '../audio/sound.js';
+import { playSound, speakText, stopSpeaking } from '../audio/sound.js';
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -21,6 +21,8 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
+const STORY_BLURB = 'Every day the rooms of BC Explorer Lodge shift around! Open doors to pick BC Math, Reading, Science, Social & Music rooms, flip 1 Red Lever to open the Spirit Bear Vault, and discover Room 46: The Northern Lights Observatory!';
+
 export function initRoomHub(hostEl, { onStartDay, onOpenParent } = {}) {
   function render() {
     if (!hostEl) return;
@@ -31,14 +33,14 @@ export function initRoomHub(hostEl, { onStartDay, onOpenParent } = {}) {
     const g2Btn = el('button', {
       type: 'button',
       className: `ui-btn ui-btn-sm${s.gradeMode === 2 ? ' ui-btn-primary' : ''}`,
-      text: 'Grade 2',
+      text: 'Grade 2 (Age 7)',
     });
     g2Btn.addEventListener('click', () => { playSound('tap'); setOption('gradeMode', 2); render(); });
 
     const g3Btn = el('button', {
       type: 'button',
       className: `ui-btn ui-btn-sm${s.gradeMode === 3 ? ' ui-btn-primary' : ''}`,
-      text: 'Grade 3',
+      text: 'Grade 3 (Age 8)',
     });
     g3Btn.addEventListener('click', () => { playSound('tap'); setOption('gradeMode', 3); render(); });
 
@@ -47,45 +49,54 @@ export function initRoomHub(hostEl, { onStartDay, onOpenParent } = {}) {
 
     const topRow = el('div', { className: 'hub-head' }, [
       el('div', {}, [
-        el('div', { className: 'bp-eyebrow', text: `MYSTERY MANOR ESTATE  ·  DAY ${dayNum}` }),
+        el('div', { className: 'bp-eyebrow', text: `BC EXPLORER LODGE  ·  DAY ${dayNum}` }),
         el('h1', { className: 'hub-title', text: 'The Secret of Room 46' }),
       ]),
       el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;' }, [g2Btn, g3Btn, parentBtn]),
     ]);
 
-    const letter = el('div', { className: 'mural-card', style: 'text-align:left;' }, [
-      el('div', { className: 'mural-title', text: "📜 GRANDMA CLARA'S ESTATE WILL" }),
-      el('p', {
-        className: 'story-body',
-        style: 'margin:0;',
-        text: 'Every morning the rooms of this 5×5 manor shift. Open closed doors to draft 1 of 3 room blueprints behind them, manage your Steps, Keys, Gems & Coins, uncover hidden levers to unseal the Antechamber, and find the secret 26th chamber — Room 46.',
-      }),
+    const readBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-sm',
+      text: '🗣️ Read Aloud',
+    });
+    readBtn.addEventListener('click', () => {
+      playSound('tap');
+      speakText(`BC Explorer Lodge: The Secret of Room 46. ${STORY_BLURB}`);
+    });
+
+    const letter = el('div', { className: 'mural-card', style: 'text-align:left;display:grid;gap:8px;' }, [
+      el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;' }, [
+        el('div', { className: 'mural-title', text: "🐻 RANGER MAPLE'S ADVENTURE NOTE" }),
+        readBtn,
+      ]),
+      el('p', { className: 'story-body', style: 'margin:0;', text: STORY_BLURB }),
     ]);
 
-    const pillars = el('div', { className: 'hub-pillars' }, [
-      el('div', { className: 'hub-pillar-chip', text: '🚪 Draft Rooms Behind Doors' }),
-      el('div', { className: 'hub-pillar-chip', text: '👣 Manage Steps, Keys & Gems' }),
-      el('div', { className: 'hub-pillar-chip', text: '🎯 Dartboard & 3-Box Parlor' }),
-      el('div', { className: 'hub-pillar-chip', text: '🔧 Pull Cross-Room Levers' }),
+    const steps = el('div', { className: 'hub-pillars' }, [
+      el('div', { className: 'hub-pillar-chip', text: '1. Open Doors & Pick BC Rooms' }),
+      el('div', { className: 'hub-pillar-chip', text: '2. Play Hands-On Puzzles' }),
+      el('div', { className: 'hub-pillar-chip', text: '3. Pull 1 Lever → Find Room 46!' }),
     ]);
 
     const startBtn = el('button', {
       type: 'button',
       className: 'ui-btn ui-btn-gold draft-hero-btn',
-      text: `✦ ENTER ENTRANCE HALL · BEGIN DAY ${dayNum} →`,
+      text: `✦ START DAY ${dayNum} ADVENTURE →`,
     });
     startBtn.addEventListener('click', () => {
+      stopSpeaking();
       playSound('draft');
       hide();
       onStartDay?.();
     });
 
     const foot = el('div', { className: 'hub-foot' }, [
-      el('span', { text: `ROOM 46 DISCOVERIES: ${s.room46Wins || 0}  ·  NOTES SAVED: ${(s.permanentNotes || []).length}  ·  BC PUZZLES: ${s.totalSolved}` }),
-      el('span', { text: 'BLUE PRINCE EDITION · IPAD FRIENDLY' }),
+      el('span', { text: `ROOM 46 FOUND: ${s.room46Wins || 0}  ·  FIELD NOTES: ${(s.permanentNotes || []).length}  ·  BC PUZZLES: ${s.totalSolved}` }),
+      el('span', { text: '100% BC GRADE 2–3 CURRICULUM' }),
     ]);
 
-    hostEl.appendChild(el('div', { className: 'hub-card', style: 'max-width:720px;' }, [topRow, letter, pillars, startBtn, foot]));
+    hostEl.appendChild(el('div', { className: 'hub-card', style: 'max-width:720px;' }, [topRow, letter, steps, startBtn, foot]));
   }
 
   function show() {
