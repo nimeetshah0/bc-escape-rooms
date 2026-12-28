@@ -198,7 +198,7 @@ export function initPuzzleInspector(hostEl, { onSolved, onClose, onInsertItem, o
     const card = el(
       'div',
       { className: 'inspector-card', role: 'region', 'aria-label': `Workbench ${activeWb.title}` },
-      [head, instr, tools, body, hintEl].filter(Boolean)
+      [head, instr, tools, hintEl, body].filter(Boolean)
     );
     hostEl.appendChild(card);
     hostEl.hidden = false;

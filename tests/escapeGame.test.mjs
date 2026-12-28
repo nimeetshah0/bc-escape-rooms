@@ -47,6 +47,8 @@ const {
   tracePrismBeam,
   evaluateSafeDials,
   computeNextHint,
+  makeCipherWheelPuzzle,
+  simulateCompassPath,
 } = await import('../src/data/puzzleGenerator.js');
 const {
   getState,
@@ -319,6 +321,21 @@ test('Dartboard and Three-Box Parlor puzzles generate cleanly across 30 seeds & 
       db.rounds.forEach((r) => assert.ok(Number.isInteger(r.answer) && r.answer >= 1));
       const parlor = makeParlorPuzzle(rng, grade);
       assert.equal(verifyParlorPuzzle(parlor), true, `parlor invalid for g${grade} s${s}`);
+    }
+  }
+});
+
+test('BC Explorer Compass 3x3 trail maps are solvable across 40 seeds & both grades', () => {
+  for (const grade of [2, 3]) {
+    for (let s = 1; s <= 20; s++) {
+      const rng = mulberry32(s * 211 + grade);
+      const p = makeCipherWheelPuzzle(rng, 'compass', grade);
+      assert.equal(p.cols, 3);
+      assert.equal(p.rows, 3);
+      assert.ok(p.start && p.goal && Array.isArray(p.targetPath));
+      const res = simulateCompassPath(p, p.targetPath);
+      assert.equal(res.blocked, false, `compass path blocked for g${grade} s${s}`);
+      assert.equal(res.reachedGoal, true, `compass path missed goal for g${grade} s${s}`);
     }
   }
 });

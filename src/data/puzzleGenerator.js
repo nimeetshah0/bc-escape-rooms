@@ -498,34 +498,102 @@ export function makeSlidingShelfPuzzle(rng, mode = 'books', gradeMode = 2) {
   };
 }
 
+/**
+ * Simulate moving Bear across a 3×3 BC Explorer Compass trail map.
+ */
+export function simulateCompassPath(puzzle, dirs = []) {
+  const cols = puzzle?.cols || 3;
+  const rows = puzzle?.rows || 3;
+  const obsSet = new Set((puzzle?.obstacles || []).map((o) => `${o.x},${o.y}`));
+  const DIR = {
+    North: [0, -1],
+    South: [0, 1],
+    East: [1, 0],
+    West: [-1, 0],
+  };
+  let cx = puzzle?.start?.x ?? 0;
+  let cy = puzzle?.start?.y ?? 0;
+  const trail = [{ x: cx, y: cy }];
+  let blocked = false;
+  for (const d of dirs || []) {
+    const step = DIR[d];
+    if (!step) { blocked = true; break; }
+    const nx = cx + step[0];
+    const ny = cy + step[1];
+    if (nx < 0 || nx >= cols || ny < 0 || ny >= rows || obsSet.has(`${nx},${ny}`)) {
+      blocked = true;
+      break;
+    }
+    cx = nx;
+    cy = ny;
+    trail.push({ x: cx, y: cy });
+  }
+  const reachedGoal = Boolean(puzzle?.goal && cx === puzzle.goal.x && cy === puzzle.goal.y);
+  return { x: cx, y: cy, trail, blocked, reachedGoal };
+}
+
 export function makeCipherWheelPuzzle(rng, mode = 'compass', gradeMode = 2) {
   if (mode === 'compass') {
-    const routes = gradeMode === 3
-      ? [
-          {
-            label: 'BC Coast to Rockies Journey',
-            target: ['West', 'North', 'East'],
-            clue: 'Coast Mountains (West) → Boreal Forest (North) → Rocky Mountains (East)!',
-          },
-          {
-            label: 'Island to Northern Lights Trail',
-            target: ['West', 'South', 'North'],
-            clue: 'Vancouver Island (West) → Southern Valleys (South) → Northern Lights (North)!',
-          },
-        ]
-      : [
-          {
-            label: 'BC Ocean to Mountains Trail',
-            target: ['West', 'North', 'East'],
-            clue: 'Start at the Pacific Ocean (West) → Go up to Snowy Woods (North) → Reach the Rocky Mountains (East)!',
-          },
-          {
-            label: 'Sunrise to Victoria Trail',
-            target: ['East', 'South', 'West'],
-            clue: 'Face the Sunrise (East) → Travel down to Victoria (South) → Look out at the Pacific Ocean (West)!',
-          },
-        ];
-    const r = pick(rng, routes);
+    const mapsG2 = [
+      {
+        ruleLabel: "Guide 🐻 Bear to 🏛️ Victoria (BC's Capital)!",
+        instruction: 'Tap the North, South, East, and West arrows to move 🐻 Bear around the water!',
+        start: { x: 1, y: 0, emoji: '🏕️', label: 'Camp' },
+        goal: { x: 0, y: 2, emoji: '🏛️', label: 'Victoria' },
+        obstacles: [
+          { x: 0, y: 0, emoji: '🌊', label: 'Ocean' },
+          { x: 0, y: 1, emoji: '🌊', label: 'Strait' },
+          { x: 2, y: 1, emoji: '⛰️', label: 'Peaks' },
+        ],
+        targetPath: ['South', 'South', 'West'],
+        hint: 'Try moving Down (South) twice, then Left (West) to Victoria!',
+        why: "Hooray! You reached Victoria — British Columbia's capital city in the South-West!",
+      },
+      {
+        ruleLabel: 'Guide 🐻 Bear to the 🏔️ Rocky Mountains!',
+        instruction: 'Tap the North, South, East, and West arrows to move 🐻 Bear to the Rockies!',
+        start: { x: 0, y: 1, emoji: '🌊', label: 'Coast' },
+        goal: { x: 2, y: 0, emoji: '🏔️', label: 'Rockies' },
+        obstacles: [
+          { x: 0, y: 0, emoji: '🌲', label: 'Woods' },
+          { x: 1, y: 0, emoji: '🌊', label: 'Lake' },
+        ],
+        targetPath: ['East', 'East', 'North'],
+        hint: 'Move Right (East) twice past the lake, then Up (North) to the Rockies!',
+        why: 'Awesome! The tall Rocky Mountains rise along the East side of BC!',
+      },
+    ];
+    const mapsG3 = [
+      {
+        ruleLabel: 'Navigate 🐻 Bear from 🏛️ Victoria to 🌌 Northern Lights!',
+        instruction: 'Use the Compass Rose to guide 🐻 Bear around water and cliffs!',
+        start: { x: 0, y: 2, emoji: '🏛️', label: 'Victoria' },
+        goal: { x: 2, y: 0, emoji: '🌌', label: 'Lights' },
+        obstacles: [
+          { x: 0, y: 1, emoji: '🌊', label: 'Strait' },
+          { x: 2, y: 2, emoji: '⛰️', label: 'Cliffs' },
+          { x: 1, y: 0, emoji: '🌊', label: 'River' },
+        ],
+        targetPath: ['East', 'North', 'East', 'North'],
+        hint: 'Go East → North → East → North to wind around the strait and river!',
+        why: 'Brilliant navigation! You crossed BC all the way North-East to the Northern Lights!',
+      },
+      {
+        ruleLabel: 'Navigate 🐻 Bear from 🏔️ Rockies to 🐋 Pacific Ocean!',
+        instruction: 'Use the Compass Rose to travel West to the Pacific Ocean!',
+        start: { x: 2, y: 2, emoji: '🏔️', label: 'Rockies' },
+        goal: { x: 0, y: 0, emoji: '🐋', label: 'Ocean' },
+        obstacles: [
+          { x: 1, y: 2, emoji: '⛰️', label: 'Canyon' },
+          { x: 0, y: 1, emoji: '🌲', label: 'Woods' },
+          { x: 2, y: 0, emoji: '🌊', label: 'Glacier' },
+        ],
+        targetPath: ['North', 'West', 'North', 'West'],
+        hint: 'Try North → West → North → West around the canyon and woods!',
+        why: 'Splendid! The Pacific Ocean borders the West coast of British Columbia!',
+      },
+    ];
+    const chosen = pick(rng, gradeMode === 3 ? mapsG3 : mapsG2);
     const dirs = ['North', 'East', 'South', 'West'];
     return {
       type: 'cipherWheel',
@@ -534,16 +602,24 @@ export function makeCipherWheelPuzzle(rng, mode = 'compass', gradeMode = 2) {
       mode: 'compass',
       title: 'BC Explorer Compass',
       emoji: '🧭',
-      instruction: 'Turn the 3 brass compass rings to follow the BC trail clue!',
-      ruleLabel: r.label,
-      clueSummary: r.clue,
-      rings: [
-        { label: 'Step 1', options: dirs, targetIndex: dirs.indexOf(r.target[0]), startIndex: (dirs.indexOf(r.target[0]) + 1) % 4 },
-        { label: 'Step 2', options: dirs, targetIndex: dirs.indexOf(r.target[1]), startIndex: (dirs.indexOf(r.target[1]) + 2) % 4 },
-        { label: 'Step 3', options: dirs, targetIndex: dirs.indexOf(r.target[2]), startIndex: (dirs.indexOf(r.target[2]) + 3) % 4 },
-      ],
-      hint: `Follow the clue right above the rings: ${r.clue}`,
-      why: `Compass aligned! ${r.target.join(' → ')} unlocked the BC map seal!`,
+      cols: 3,
+      rows: 3,
+      instruction: chosen.instruction,
+      ruleLabel: chosen.ruleLabel,
+      start: chosen.start,
+      goal: chosen.goal,
+      obstacles: chosen.obstacles,
+      targetPath: chosen.targetPath,
+      clueSummary: chosen.targetPath.join(' → '),
+      // Legacy ring fields for any library/test code inspecting rings
+      rings: chosen.targetPath.slice(0, 3).map((d, i) => ({
+        label: `Step ${i + 1}`,
+        options: dirs,
+        targetIndex: dirs.indexOf(d),
+        startIndex: (dirs.indexOf(d) + 1) % 4,
+      })),
+      hint: chosen.hint,
+      why: chosen.why,
     };
   }
 
