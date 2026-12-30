@@ -60,6 +60,7 @@ export function initPuzzleInspector(hostEl, { onSolved, onClose, onInsertItem, o
   let activeCtx = null;
   let hintVisible = false;
   let solvedFlag = false;
+  let solvedSummary = null;
 
   function close() {
     mode = null;
@@ -69,6 +70,7 @@ export function initPuzzleInspector(hostEl, { onSolved, onClose, onInsertItem, o
     activeCtx = null;
     hintVisible = false;
     solvedFlag = false;
+    solvedSummary = null;
     if (hostEl) {
       hostEl.textContent = '';
       hostEl.hidden = true;
@@ -169,7 +171,45 @@ export function initPuzzleInspector(hostEl, { onSolved, onClose, onInsertItem, o
       });
       body.appendChild(slotBox);
     } else if (solvedFlag) {
-      body.appendChild(el('div', { className: 'inspector-why', role: 'status', text: `✨ ${activeWb.why}` }));
+      const explainBox = el('div', { className: 'inspector-why', role: 'status', text: `✨ ${activeWb.why}` });
+      body.appendChild(explainBox);
+
+      const rewards = Array.isArray(solvedSummary?.rewards) ? solvedSummary.rewards : [];
+      if (rewards.length > 0) {
+        const list = el('div', { className: 'reward-explain-list' }, rewards.map((line) =>
+          el('div', { className: 'reward-explain-item', text: line })
+        ));
+        body.appendChild(el('div', { className: 'discovery-howto' }, [
+          el('div', { className: 'discovery-label', text: '🎁 What You Earned & How to Use It' }),
+          list,
+        ]));
+      }
+
+      if (solvedSummary?.nextStep) {
+        body.appendChild(el('div', { className: 'discovery-next', text: solvedSummary.nextStep }));
+      }
+
+      const readoutParts = [
+        activeWb.why,
+        ...rewards,
+        solvedSummary?.nextStep || '',
+      ].filter(Boolean).join('. ');
+
+      const readSolvedBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: '🗣️ Read Aloud' });
+      readSolvedBtn.addEventListener('click', () => {
+        playSound('tap');
+        speakText(readoutParts);
+      });
+
+      const doneBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-gold', text: '✓ Awesome! Keep Exploring →' });
+      doneBtn.addEventListener('click', () => {
+        stopSpeaking();
+        playSound('tap');
+        close();
+        onClose?.();
+      });
+
+      body.appendChild(el('div', { className: 'wb-actions' }, [readSolvedBtn, doneBtn]));
     } else {
       const mountFn = MOUNTERS[activeWb.type];
       if (mountFn) {
@@ -181,11 +221,8 @@ export function initPuzzleInspector(hostEl, { onSolved, onClose, onInsertItem, o
             solvedFlag = true;
             const art = activeArtifact;
             const wb = activeWb;
+            solvedSummary = onSolved?.(art, wb, { usedHint: hintVisible }) || null;
             renderWorkbench();
-            window.setTimeout(() => {
-              close();
-              onSolved?.(art, wb);
-            }, 1150);
           },
         });
       }
@@ -343,10 +380,81 @@ export function initPuzzleInspector(hostEl, { onSolved, onClose, onInsertItem, o
     hostEl.hidden = false;
   }
 
+  function openDiscoveryView(spec = {}) {
+    mode = 'discovery';
+    activeProp = null;
+    activeArtifact = null;
+    activeWb = null;
+    activeCtx = {};
+    solvedFlag = false;
+    solvedSummary = null;
+    hostEl.textContent = '';
+
+    const readText = [spec.title, spec.story, spec.whatItDoes, spec.nextStep].filter(Boolean).join('. ');
+    const readBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', text: '🗣️ Read Aloud' });
+    readBtn.addEventListener('click', () => {
+      playSound('tap');
+      speakText(readText);
+    });
+
+    const closeBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-sm', 'aria-label': 'Close discovery card', text: '✕' });
+    closeBtn.addEventListener('click', () => {
+      stopSpeaking();
+      playSound('tap');
+      close();
+      onClose?.();
+    });
+
+    const head = el('div', { className: 'inspector-head' }, [
+      el('div', { style: 'display:grid;gap:4px;' }, [
+        el('span', { className: 'subject-tag', text: spec.tag || '✨ DISCOVERY!' }),
+        el('div', { style: 'font-weight:900;font-size:1.18rem;font-family:var(--font-serif);', text: `${spec.emoji || '✨'} ${spec.title || 'You Found Something!'}` }),
+      ]),
+      closeBtn,
+    ]);
+
+    const body = el('div', { className: 'wb-body' }, [
+      spec.story ? el('div', { className: 'discovery-story', text: spec.story }) : null,
+      spec.whatItDoes ? el('div', { className: 'discovery-howto' }, [
+        el('div', { className: 'discovery-label', text: '💡 What It Does & How to Use It' }),
+        el('div', { text: spec.whatItDoes }),
+      ]) : null,
+      spec.nextStep ? el('div', { className: 'discovery-next', text: spec.nextStep }) : null,
+    ].filter(Boolean));
+
+    const actions = [readBtn];
+    if (spec.actionLabel && typeof spec.onAction === 'function') {
+      const actBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-primary', text: spec.actionLabel });
+      actBtn.addEventListener('click', () => {
+        stopSpeaking();
+        playSound('tap');
+        close();
+        spec.onAction();
+      });
+      actions.push(actBtn);
+    }
+    const okBtn = el('button', { type: 'button', className: 'ui-btn ui-btn-gold', text: spec.closeLabel || '✓ Got It!' });
+    okBtn.addEventListener('click', () => {
+      stopSpeaking();
+      playSound('tap');
+      close();
+      onClose?.();
+    });
+    actions.push(okBtn);
+
+    hostEl.appendChild(el('div', { className: 'inspector-card', role: 'region', 'aria-label': spec.title || 'Discovery' }, [
+      head,
+      body,
+      el('div', { className: 'wb-actions' }, actions),
+    ]));
+    hostEl.hidden = false;
+  }
+
   return {
     openWorkbench,
     openClueView,
     openNoteView,
+    openDiscoveryView,
     close,
     isOpen: () => Boolean(mode),
   };

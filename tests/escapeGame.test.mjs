@@ -372,6 +372,7 @@ test('Meta-progression catalog, Maple Stars shop, stickers, daily quests, secret
   const ds = createDayState(1, getState(), 2, 777, fixedNow);
   const ent = getCurrentRoom(ds);
   assert.ok(Array.isArray(ent.secrets) && ent.secrets.length >= 1);
+  assert.ok(['rug', 'painting', 'chest'].includes(ent.secrets[0].kind));
   const secRes = revealRoomSecret(ds, ent, ent.secrets[0].id, getState().collectedStickers);
   assert.ok(secRes && secRes.rewardText);
   assert.equal(revealRoomSecret(ds, ent, ent.secrets[0].id, []), null);

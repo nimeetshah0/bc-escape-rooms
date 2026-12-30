@@ -820,8 +820,9 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
   secretsList.forEach((sec, idx) => {
     const secId = `secret:${sec.id}`;
     const alreadyRevealed = Boolean(sec.revealed);
+    const secKind = sec.kind || sec.type;
 
-    if (sec.type === 'rug') {
+    if (secKind === 'rug') {
       const rx = 1.38;
       const rz = 1.18;
       const rugSec = new THREE.Group();
@@ -864,7 +865,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
           radius: 2.05,
         });
       }
-    } else if (sec.type === 'painting') {
+    } else if (secKind === 'painting') {
       const px = roomInst.templateId === 'entrance' ? -2.95 : (roomInst.lever ? -2.95 : 2.95);
       const pz = halfD - 0.16;
       const paintGroup = new THREE.Group();

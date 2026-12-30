@@ -140,11 +140,12 @@ function bootstrap() {
     sceneManager.requestShadowUpdate();
     const spawn = ENTRY_SPAWN[spawnDir] || ENTRY_SPAWN.S;
     pettedThisRoom = false;
+    currentRoomObj.interactables.push(buddy.getInteractable());
     controller.setRoomData({
       spawn,
       bounds: currentRoomObj.bounds,
       colliders: currentRoomObj.colliders,
-      interactables: [...currentRoomObj.interactables, buddy.getInteractable()],
+      interactables: currentRoomObj.interactables,
     });
     buddy.resetForRoom(spawn);
     lastPromptId = '';
@@ -385,6 +386,28 @@ function bootstrap() {
         hud?.render();
         if (got.kind === 'room46Key') {
           hands.setHeldItem({ id: 'room46Key', meshKind: 'key' });
+          inspector.openDiscoveryView({
+            tag: '👑 FINAL KEY FOUND!',
+            emoji: '👑',
+            title: 'You Found the Starlight Key!',
+            story: 'You lifted the glowing Starlight Key right off the Spirit Bear Vault pedestal! The Northern Lights Observatory is just on the other side of the North Archway.',
+            whatItDoes: 'Unlocks the golden ★ Room 46 ★ door straight ahead of you!',
+            nextStep: 'Close this card and open the North Archway to win Day ' + dayState.dayNumber + '!',
+            closeLabel: '✓ Open Room 46! →',
+          });
+          updateControlsActive();
+        } else if (got.kind === 'key' && cur?.templateId === 'entrance') {
+          inspector.openDiscoveryView({
+            tag: '🔑 ITEM FOUND!',
+            emoji: '🔑',
+            title: 'You Found a Golden Key!',
+            story: 'Ranger Maple left a spare Golden Key on the Welcome Hall stand for your first adventure!',
+            whatItDoes: 'Golden Keys unlock any 🔒 Locked Door on the upper floors automatically when you tap the door.',
+            nextStep: 'Next: Walk to any door (North, East, or West) and tap [ PICK ROOM ]!',
+          });
+          updateControlsActive();
+        } else if (got.kind === 'steps') {
+          hud?.showToast(`${got.emoji} Crunch! +${got.amount || 5} Steps added — lets you open more doors today!`);
         } else if (got.toolId === 'magnifier') {
           hands.setHeldItem({ id: 'magnifier', meshKind: 'magnifier' });
         }
@@ -406,11 +429,59 @@ function bootstrap() {
         if (res.starsEarned > 0) gameState.addMapleStars(res.starsEarned);
         if (res.sticker?.id) gameState.collectSticker(res.sticker.id);
         gameState.recordDailyQuestEvent('secret_2', 1);
-        hud?.showToast(res.rewardText);
         const bm = getActiveBuddyMeta();
         showBuddyBubble(`${bm.cheer} Found a secret!`, bm.emoji);
+
+        const dp = gameState.getDailyProgress();
+        const secretQuestLine = dp.secret_2 <= 2
+          ? `🎯 Daily Quest: ${Math.min(2, dp.secret_2)}/2 Hidden Secrets found today!`
+          : '🧭 Keep exploring! Open doors north to reach the Spirit Bear Vault.';
+
+        if (res.sticker) {
+          inspector.openDiscoveryView({
+            tag: '✨ HIDDEN SECRET FOUND!',
+            emoji: res.sticker.emoji,
+            title: `Found ${res.sticker.name} Sticker!`,
+            story: `Look what was hiding in the ${res.secret.label}! BC Fun Fact: ${res.sticker.fact}`,
+            whatItDoes: `Saved forever in your ⭐ Sticker Album (+${res.starsEarned} Maple Stars)! Every sticker also adds a trophy to your Welcome Hall shelf.`,
+            nextStep: secretQuestLine,
+            actionLabel: '⭐ Open Sticker Album',
+            onAction: () => { workshop.open('stickers'); updateControlsActive(); },
+          });
+        } else if (res.secret.rewardKind === 'key') {
+          inspector.openDiscoveryView({
+            tag: '✨ HIDDEN SECRET FOUND!',
+            emoji: '🔑',
+            title: 'Found a Hidden Golden Key!',
+            story: `Ranger Maple tucked a spare key in the ${res.secret.label} for sharp-eyed explorers!`,
+            whatItDoes: `🔑 Golden Keys unlock any 🔒 Locked Door on the upper floors (+${res.starsEarned} ⭐ Maple Stars for 🐾 Shop!).`,
+            nextStep: secretQuestLine,
+          });
+        } else if (res.secret.rewardKind === 'steps') {
+          inspector.openDiscoveryView({
+            tag: '✨ HIDDEN SECRET FOUND!',
+            emoji: '🥾',
+            title: 'Found a Trail Snack Stash (+3 Steps)!',
+            story: `You spotted a cozy snack stash hidden in the ${res.secret.label}!`,
+            whatItDoes: `🥾 Steps let you walk through more doorways today (1 Step per door), plus +${res.starsEarned} ⭐ Maple Stars for 🐾 Shop!`,
+            nextStep: secretQuestLine,
+          });
+        } else {
+          inspector.openDiscoveryView({
+            tag: '✨ HIDDEN SECRET FOUND!',
+            emoji: '⭐',
+            title: `Found +${res.starsEarned} Maple Stars!`,
+            story: `You checked the ${res.secret.label} and uncovered sparkling Maple Stars hidden by Ranger Maple!`,
+            whatItDoes: '⭐ Spend Maple Stars in the 🐾 Shop (top-left) to buy hats for your buddy, unlock Sea Otter / Snowy Owl / Red Fox buddies, decorate your Welcome Hall, or add Rare Rooms!',
+            nextStep: secretQuestLine,
+            actionLabel: '🐾 Open Buddy Shop',
+            onAction: () => { workshop.open('buddy'); updateControlsActive(); },
+          });
+        }
+
         hud?.render();
         lastPromptId = '';
+        updateControlsActive();
       }
       return;
     }
@@ -449,10 +520,20 @@ function bootstrap() {
       gameState.recordDailyQuestEvent('lever_or_vault', 1);
       gameState.addMapleStars(5);
       currentRoomObj?.markLeverPulled();
-      hud?.showToast('🔓 SPIRIT BEAR VAULT UNLOCKED! +5 ⭐ Maple Stars!');
       const bm = getActiveBuddyMeta();
       showBuddyBubble('WHOA! The Spirit Bear Vault gate is wide open!', bm.emoji);
+      inspector.openDiscoveryView({
+        tag: '⚡ MAJOR STORY MOMENT!',
+        emoji: '🔓',
+        title: 'Spirit Bear Vault Unsealed!',
+        story: 'KA-CHUNK! Pulling the Red Lever echoed through BC Explorer Lodge — the heavy stone gate at the top center just swung wide open!',
+        whatItDoes: '🔓 Every doorway into the 🐻 Spirit Bear Vault (top center of your 🗺 MAP) is now unlocked, plus you earned +5 ⭐ Maple Stars!',
+        nextStep: 'Open your 🗺 MAP or build rooms up to the Spirit Bear Vault to grab the 👑 Starlight Key for Room 46!',
+        actionLabel: '🗺 Open Lodge Map',
+        onAction: () => { drafting.openMap(dayState); updateControlsActive(); },
+      });
       hud?.render();
+      updateControlsActive();
       return;
     }
 
@@ -743,10 +824,10 @@ function bootstrap() {
   });
 
   inspector = initPuzzleInspector(inspectorRoot, {
-    onSolved(_art, wb) {
+    onSolved(_art, wb, opts = {}) {
       const cur = getCurrentRoom(dayState);
       const res = applyPuzzleReward(dayState, cur, {
-        usedHint: false,
+        usedHint: Boolean(opts.usedHint),
         ownedStickers: gameState.getState().collectedStickers,
       });
       const msg = typeof res === 'string' ? res : res?.message;
@@ -773,11 +854,22 @@ function bootstrap() {
       const bm = getActiveBuddyMeta();
       showBuddyBubble(`${bm.cheer}${starsEarned ? ` +${starsEarned} ⭐` : ''} +1 🍓!`, bm.emoji);
 
-      controller.exitInspect();
       hud?.render();
-      if (msg) hud?.showToast(`${msg} (+1 🍓 Treat)`);
       lastPromptId = '';
-      updateControlsActive();
+
+      const rewards = [];
+      if (msg) rewards.push(msg);
+      if (starsEarned > 0) rewards.push(`⭐ +${starsEarned} Maple Stars — spend in 🐾 Shop on hats, buddies & rare rooms!`);
+      rewards.push('🍓 +1 Berry Treat — walk up to your buddy to feed them & unlock tricks!');
+      if (bonusSticker) rewards.push(`${bonusSticker.emoji} Bonus Sticker: ${bonusSticker.name} — saved in your ⭐ Sticker Album!`);
+
+      const nextStep = cur?.lever?.unlocked && !cur.lever.pulled
+        ? '⚡ NEXT: Turn to the Red Lever on the wall right in this room and pull it to open the Spirit Bear Vault!'
+        : dayState.vaultUnlocked
+          ? '🔓 Vault is OPEN! Head to the 🐻 Spirit Bear Vault at the top center!'
+          : '🧭 NEXT: Pick a door to keep building BC rooms toward the Spirit Bear Vault!';
+
+      return { rewards, nextStep };
     },
     onClose() {
       controller.exitInspect();

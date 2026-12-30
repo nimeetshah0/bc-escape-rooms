@@ -3046,3 +3046,59 @@ dialog {
   font-weight: 900;
   color: #11131a;
 }
+
+/* Self-Explaining Discovery Cards & Unrushed Puzzle Reward Summary */
+.discovery-story {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 2.5px solid #11131a;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #11131a;
+}
+
+.discovery-howto {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fef9c3;
+  border: 2.5px solid #11131a;
+  font-size: 0.88rem;
+  font-weight: 800;
+  line-height: 1.38;
+  color: #11131a;
+}
+
+.discovery-label {
+  font-size: 0.78rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #92400e;
+}
+
+.discovery-next {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #e0f2fe;
+  border: 2.5px solid #11131a;
+  font-size: 0.86rem;
+  font-weight: 900;
+  color: #0c4a6e;
+  line-height: 1.35;
+}
+
+.reward-explain-list {
+  display: grid;
+  gap: 5px;
+}
+
+.reward-explain-item {
+  font-size: 0.84rem;
+  font-weight: 800;
+  line-height: 1.32;
+  color: #11131a;
+}
