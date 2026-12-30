@@ -39,6 +39,9 @@ const GLB_FOR_ROOM = {
   greenhouse: { url: './models/greenhouse_artifacts.glb', part: 'CrystalPrismStand', scale: 1.48 },
   tidepool: { url: './models/greenhouse_artifacts.glb', part: 'ButterflyTerrarium', scale: 1.38 },
   music: { url: './models/greenhouse_artifacts.glb', part: 'RainbowChimeRack', scale: 1.45 },
+  otter_cove: { url: './models/greenhouse_artifacts.glb', part: 'ButterflyTerrarium', scale: 1.4 },
+  owl_loft: { url: './models/library_artifacts.glb', part: 'CipherScrollDesk', scale: 1.42 },
+  toy_vault: { url: './models/greenhouse_artifacts.glb', part: 'RainbowChimeRack', scale: 1.45 },
 };
 
 function hydrateGroundedPart(gltf, partName, toonGrad, inkHullMat) {
@@ -293,8 +296,16 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
   trackTex(wainPBR.map); trackTex(wainPBR.bumpMap);
   const wainMat = trackMat(new THREE.MeshToonMaterial({ map: wainPBR.map, gradientMap: toonGrad }));
 
-  const trimMat = trackMat(new THREE.MeshToonMaterial({ color: pal.trimColor, gradientMap: toonGrad }));
-  const brassMat = trackMat(new THREE.MeshToonMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: 0.16, gradientMap: toonGrad }));
+  const isRare = Boolean(roomInst.isRare);
+  const trimMat = trackMat(
+    new THREE.MeshToonMaterial({
+      color: isRare ? 0xd4a24c : pal.trimColor,
+      emissive: isRare ? 0x92400e : 0x000000,
+      emissiveIntensity: isRare ? 0.16 : 0,
+      gradientMap: toonGrad,
+    })
+  );
+  const brassMat = trackMat(new THREE.MeshToonMaterial({ color: 0xfacc15, emissive: 0xb45309, emissiveIntensity: isRare ? 0.28 : 0.16, gradientMap: toonGrad }));
   const marbleTex = trackTex(makeCheckeredTex());
   const marbleMat = trackMat(new THREE.MeshToonMaterial({ map: marbleTex, gradientMap: toonGrad }));
   const vistaTheme = (roomInst.templateId === 'greenhouse' || roomInst.templateId === 'tidepool' || roomInst.templateId === 'cabin')
@@ -324,9 +335,27 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
     root.add(beam);
   }
 
+  // Rare Room golden crown molding accents along all 4 walls
+  if (isRare) {
+    const goldRailGeo = trackGeo(new THREE.BoxGeometry(ROOM_W - 0.2, 0.08, 0.1));
+    [
+      [0, ROOM_H - 0.08, -halfD + 0.14, 0],
+      [0, ROOM_H - 0.08, halfD - 0.14, Math.PI],
+      [halfW - 0.14, ROOM_H - 0.08, 0, -Math.PI / 2],
+      [-halfW + 0.14, ROOM_H - 0.08, 0, Math.PI / 2],
+    ].forEach(([gx, gy, gz, ry]) => {
+      const m = new THREE.Mesh(goldRailGeo, brassMat);
+      m.position.set(gx, gy, gz);
+      m.rotation.y = ry;
+      addInk(m);
+      root.add(m);
+    });
+  }
+
   const interactables = [];
   const colliders = [];
   const pickupMeshes = new Map();
+  const secretStates = new Map();
   let leverPivot = null;
   let leverTargetRot = -0.55;
   let mobilePivot = null;
@@ -742,6 +771,239 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
     });
   }
 
+  // --- 3D Trophy Shelf in Pacific Welcome Hall (entrance) ---
+  if (roomInst.templateId === 'entrance') {
+    const trophyCount = Math.min(8, Math.max(0, Number(dayState?.trophyCount) || 0));
+    const shelfGroup = new THREE.Group();
+    shelfGroup.position.set(2.85, 1.85, -halfD + 0.28);
+
+    const plank = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.15, 0.09, 0.42)), trimMat);
+    addInk(plank);
+    shelfGroup.add(plank);
+
+    for (const bx of [-0.82, 0.82]) {
+      const bracket = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.22, 0.32)), brassMat);
+      bracket.position.set(bx, -0.14, -0.04);
+      addInk(bracket);
+      shelfGroup.add(bracket);
+    }
+
+    const trophyColors = [0xfacc15, 0x38bdf8, 0x10b981, 0xf472b6, 0xa855f7, 0xf97316, 0xef4444, 0xfde047];
+    for (let i = 0; i < trophyCount; i++) {
+      const tx = -0.82 + (i / Math.max(1, 7)) * 1.64;
+      const tMat = trackMat(
+        new THREE.MeshToonMaterial({
+          color: trophyColors[i % trophyColors.length],
+          emissive: trophyColors[i % trophyColors.length],
+          emissiveIntensity: 0.18,
+          gradientMap: toonGrad,
+        })
+      );
+      const tGroup = new THREE.Group();
+      tGroup.position.set(tx, 0.045, 0.02);
+      const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.11, 0.05, 0.11)), trimMat);
+      base.position.y = 0.025;
+      const stem = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.02, 0.032, 0.08, 8)), brassMat);
+      stem.position.y = 0.08;
+      const cup = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.068, 0.038, 0.12, 10)), tMat);
+      cup.position.y = 0.17;
+      addComicOutline(cup, 1.09);
+      tGroup.add(base, stem, cup);
+      shelfGroup.add(tGroup);
+    }
+    root.add(shelfGroup);
+  }
+
+  // --- Interactive 3D Secret Props (rug flap, tilted painting, treasure chest) ---
+  const secretsList = roomInst.secrets || [];
+  const goldStarMat = trackMat(new THREE.MeshToonMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.6, gradientMap: toonGrad }));
+  secretsList.forEach((sec, idx) => {
+    const secId = `secret:${sec.id}`;
+    const alreadyRevealed = Boolean(sec.revealed);
+
+    if (sec.type === 'rug') {
+      const rx = 1.38;
+      const rz = 1.18;
+      const rugSec = new THREE.Group();
+      rugSec.position.set(rx, 0.03, rz);
+
+      const starTile = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.022, 6)), goldStarMat);
+      starTile.position.set(-0.08, -0.005, -0.08);
+      addComicOutline(starTile, 1.06);
+      rugSec.add(starTile);
+
+      const flapPivot = new THREE.Group();
+      flapPivot.position.set(-0.34, 0.012, -0.34);
+      const flap = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.66, 0.028, 0.66)),
+        trackMat(new THREE.MeshToonMaterial({ color: pal.rugBorder || 0xd4a24c, gradientMap: toonGrad }))
+      );
+      flap.position.set(0.33, 0, 0.33);
+      addInk(flap);
+      flapPivot.add(flap);
+      const startOpen = alreadyRevealed ? 1 : 0;
+      flapPivot.rotation.z = alreadyRevealed ? 2.45 : 0.34;
+      rugSec.add(flapPivot);
+
+      const hitMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.0, 0.65, 1.0)), trackMat(new THREE.MeshBasicMaterial({ visible: false })));
+      hitMesh.position.y = 0.25;
+      hitMesh.userData.interactId = secId;
+      rugSec.add(hitMesh);
+      root.add(rugSec);
+
+      secretStates.set(sec.id, { type: 'rug', revealed: alreadyRevealed, progress: startOpen, flapPivot, hitId: secId });
+      if (!alreadyRevealed) {
+        interactables.push({
+          id: secId,
+          kind: 'secret',
+          secretId: sec.id,
+          spec: { id: secId, title: sec.label, emoji: sec.emoji },
+          position: new THREE.Vector3(rx, 0.25, rz),
+          lookTarget: new THREE.Vector3(rx, 0.12, rz),
+          hitMesh,
+          radius: 3.0,
+        });
+      }
+    } else if (sec.type === 'painting') {
+      const px = roomInst.templateId === 'entrance' ? -2.95 : (roomInst.lever ? -2.95 : 2.95);
+      const pz = halfD - 0.16;
+      const paintGroup = new THREE.Group();
+      paintGroup.position.set(px, 2.25, pz);
+      paintGroup.rotation.y = Math.PI;
+
+      // Glowing golden cubby tucked behind the painting
+      const cubby = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.92, 0.66, 0.08)), trackMat(new THREE.MeshToonMaterial({ color: 0x1e1b4b, gradientMap: toonGrad })));
+      addInk(cubby);
+      const glow = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.18, 0)), goldStarMat);
+      glow.position.z = 0.06;
+      addComicOutline(glow, 1.08);
+      paintGroup.add(cubby, glow);
+
+      const frameGroup = new THREE.Group();
+      frameGroup.position.set(alreadyRevealed ? 0.92 : 0, 0, 0.09);
+      frameGroup.rotation.z = alreadyRevealed ? 0 : 0.14;
+      const frame = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.06, 0.78, 0.08)), trimMat);
+      addInk(frame);
+      const canvas = new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(0.9, 0.62)),
+        trackMat(new THREE.MeshToonMaterial({ color: 0x0ea5e9, gradientMap: toonGrad }))
+      );
+      canvas.position.z = 0.045;
+      const mtn = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.28, 0.32, 3)), trackMat(new THREE.MeshToonMaterial({ color: 0x15803d, gradientMap: toonGrad })));
+      mtn.position.set(-0.12, -0.1, 0.055);
+      const sun = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.1, 12)), goldStarMat);
+      sun.position.set(0.22, 0.14, 0.056);
+      frameGroup.add(frame, canvas, mtn, sun);
+      paintGroup.add(frameGroup);
+
+      const hitMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.3, 1.1, 0.65)), trackMat(new THREE.MeshBasicMaterial({ visible: false })));
+      hitMesh.position.z = 0.25;
+      hitMesh.userData.interactId = secId;
+      paintGroup.add(hitMesh);
+      root.add(paintGroup);
+
+      secretStates.set(sec.id, {
+        type: 'painting',
+        revealed: alreadyRevealed,
+        progress: alreadyRevealed ? 1 : 0,
+        frameGroup,
+        glow,
+        hitId: secId,
+      });
+      if (!alreadyRevealed) {
+        interactables.push({
+          id: secId,
+          kind: 'secret',
+          secretId: sec.id,
+          spec: { id: secId, title: sec.label, emoji: sec.emoji },
+          position: new THREE.Vector3(px, 2.15, pz - 0.2),
+          lookTarget: new THREE.Vector3(px, 2.25, pz - 0.05),
+          hitMesh,
+          radius: 3.0,
+        });
+      }
+    } else {
+      // 'chest' — chunky cel-shaded treasure chest with brass bands in room corner
+      const cx = idx % 2 === 0 ? 3.25 : -3.25;
+      const cz = -3.05;
+      addContactShadow(cx, cz, 1.35);
+      const chest = new THREE.Group();
+      chest.position.set(cx, 0, cz);
+      chest.rotation.y = idx % 2 === 0 ? -0.55 : 0.55;
+
+      const woodMat = trackMat(new THREE.MeshToonMaterial({ color: 0x7c3f18, gradientMap: toonGrad }));
+      const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.92, 0.44, 0.58)), woodMat);
+      base.position.y = 0.22;
+      base.castShadow = true;
+      addInk(base);
+      addComicOutline(base, 1.04);
+      chest.add(base);
+
+      for (const bx of [-0.3, 0.3]) {
+        const band = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.46, 0.62)), brassMat);
+        band.position.set(bx, 0.23, 0);
+        addInk(band);
+        chest.add(band);
+      }
+
+      const glowOrb = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.16, 0)), goldStarMat);
+      glowOrb.position.set(0, 0.52, 0);
+      glowOrb.visible = alreadyRevealed;
+      addComicOutline(glowOrb, 1.08);
+      chest.add(glowOrb);
+
+      const lidPivot = new THREE.Group();
+      lidPivot.position.set(0, 0.44, -0.29);
+      const lid = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.94, 0.18, 0.6)), woodMat);
+      lid.position.set(0, 0.09, 0.29);
+      addInk(lid);
+      addComicOutline(lid, 1.04);
+      const clasp = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.14, 0.08)), brassMat);
+      clasp.position.set(0, 0.02, 0.6);
+      addInk(clasp);
+      lidPivot.add(lid, clasp);
+      lidPivot.rotation.x = alreadyRevealed ? -1.55 : 0;
+      chest.add(lidPivot);
+
+      const hitMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.25, 1.05, 0.95)), trackMat(new THREE.MeshBasicMaterial({ visible: false })));
+      hitMesh.position.y = 0.48;
+      hitMesh.userData.interactId = secId;
+      chest.add(hitMesh);
+      root.add(chest);
+
+      colliders.push({ type: 'circle', x: cx, z: cz, r: 0.68 });
+      secretStates.set(sec.id, {
+        type: 'chest',
+        revealed: alreadyRevealed,
+        progress: alreadyRevealed ? 1 : 0,
+        lidPivot,
+        glowOrb,
+        hitId: secId,
+      });
+      if (!alreadyRevealed) {
+        interactables.push({
+          id: secId,
+          kind: 'secret',
+          secretId: sec.id,
+          spec: { id: secId, title: sec.label, emoji: sec.emoji },
+          position: new THREE.Vector3(cx, 0.65, cz),
+          lookTarget: new THREE.Vector3(cx, 0.55, cz),
+          hitMesh,
+          radius: 3.0,
+        });
+      }
+    }
+  });
+
+  function markSecretRevealed(secretId) {
+    const st = secretStates.get(secretId);
+    if (!st) return;
+    st.revealed = true;
+    const idx = interactables.findIndex((it) => it.id === st.hitId);
+    if (idx !== -1) interactables.splice(idx, 1);
+    onShadowsDirty?.();
+  }
+
   function removePickupMesh(pickupId) {
     const rec = pickupMeshes.get(pickupId);
     if (!rec) return;
@@ -780,6 +1042,28 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
       rec.mesh.rotation.y = elapsed * 2.0;
       rec.holder.position.y = rec.baseY + Math.sin(elapsed * 3.0) * 0.045;
     }
+
+    for (const st of secretStates.values()) {
+      if (st.revealed && st.progress < 1) {
+        st.progress = Math.min(1, st.progress + safeDt * 3.2);
+      }
+      if (st.type === 'rug') {
+        const rustle = st.revealed ? 0 : Math.sin(elapsed * 3.4) * 0.06;
+        st.flapPivot.rotation.z = 0.34 + st.progress * (2.45 - 0.34) + rustle;
+      } else if (st.type === 'painting') {
+        const wobble = st.revealed ? 0 : Math.sin(elapsed * 2.5) * 0.025;
+        st.frameGroup.position.x = st.progress * 0.92;
+        st.frameGroup.rotation.z = (1 - st.progress) * 0.14 + wobble;
+        if (st.glow) st.glow.rotation.y = elapsed * 2.4;
+      } else if (st.type === 'chest') {
+        st.lidPivot.rotation.x = -st.progress * 1.55;
+        if (st.glowOrb) {
+          st.glowOrb.visible = st.progress > 0.15;
+          st.glowOrb.rotation.y = elapsed * 2.6;
+          st.glowOrb.position.y = 0.52 + Math.sin(elapsed * 3.5) * 0.045;
+        }
+      }
+    }
   }
 
   function dispose() {
@@ -797,6 +1081,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
     colliders,
     removePickupMesh,
     markLeverPulled,
+    markSecretRevealed,
     getInteractableById: (id) => interactables.find((it) => it.id === id) || null,
     update,
     dispose,

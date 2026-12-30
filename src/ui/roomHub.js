@@ -3,7 +3,8 @@
    Invites 7- & 8-year-olds directly into the 3×4 shifting BC lodge!
    ===================================================================== */
 
-import { getState, setOption } from '../state/gameState.js';
+import { getState, setOption, getLocalDateKey } from '../state/gameState.js';
+import { BUDDIES, getDailyEvent } from '../data/metaCatalog.js';
 import { playSound, speakText, stopSpeaking } from '../audio/sound.js';
 
 function el(tag, attrs = {}, children = []) {
@@ -23,12 +24,20 @@ function el(tag, attrs = {}, children = []) {
 
 const STORY_BLURB = 'Every day the rooms of BC Explorer Lodge shift around! Open doors to pick BC Math, Reading, Science, Social & Music rooms, flip 1 Red Lever to open the Spirit Bear Vault, and discover Room 46: The Northern Lights Observatory!';
 
-export function initRoomHub(hostEl, { onStartDay, onOpenParent } = {}) {
+export function initRoomHub(hostEl, { onStartDay, onOpenParent, onOpenWorkshop } = {}) {
   function render() {
     if (!hostEl) return;
     hostEl.textContent = '';
     const s = getState();
     const dayNum = s.dayNumber || 1;
+    const todayKey = getLocalDateKey();
+    const dailyEvent = getDailyEvent(todayKey);
+    const buddyList = Array.isArray(BUDDIES) ? BUDDIES : Object.values(BUDDIES || {});
+    const activeBuddyObj = buddyList.find((b) => b.id === s.activeBuddy) || buddyList[0] || null;
+    const buddyEmoji = activeBuddyObj?.emoji || activeBuddyObj?.icon || '🐻';
+    const buddyName = activeBuddyObj?.name || activeBuddyObj?.title || 'Spirit Bear';
+    const stars = Number(s.mapleStars || 0);
+    const stickerCount = Array.isArray(s.collectedStickers) ? s.collectedStickers.length : 0;
 
     const g2Btn = el('button', {
       type: 'button',
@@ -73,11 +82,39 @@ export function initRoomHub(hostEl, { onStartDay, onOpenParent } = {}) {
       el('p', { className: 'story-body', style: 'margin:0;', text: STORY_BLURB }),
     ]);
 
+    const eventBanner = dailyEvent
+      ? el('div', { className: 'hub-event-banner' }, [
+        el('div', { className: 'hub-event-left' }, [
+          el('span', { className: 'hub-event-emoji', text: dailyEvent.emoji || dailyEvent.icon || '✨' }),
+          el('div', {}, [
+            el('div', { className: 'hub-event-title', text: `Today's Event: ${dailyEvent.title || dailyEvent.name || 'BC Bonus Day'}` }),
+            el('div', { className: 'hub-event-desc', text: dailyEvent.desc || dailyEvent.description || dailyEvent.bonusText || '' }),
+          ]),
+        ]),
+      ])
+      : null;
+
+    const metaStrip = el('div', { className: 'hub-meta-strip' }, [
+      el('span', { className: 'hub-meta-chip', text: `${buddyEmoji} ${buddyName}` }),
+      el('span', { className: 'hub-meta-chip is-stars', text: `⭐ ${stars} Maple Stars` }),
+      el('span', { className: 'hub-meta-chip', text: `Stickers ${stickerCount}/16` }),
+    ]);
+
     const steps = el('div', { className: 'hub-pillars' }, [
       el('div', { className: 'hub-pillar-chip', text: '1. Open Doors & Pick BC Rooms' }),
       el('div', { className: 'hub-pillar-chip', text: '2. Play Hands-On Puzzles' }),
       el('div', { className: 'hub-pillar-chip', text: '3. Pull 1 Lever → Find Room 46!' }),
     ]);
+
+    const shopBtn = el('button', {
+      type: 'button',
+      className: 'ui-btn ui-btn-primary hub-shop-btn',
+      text: '🐾 Buddy & Sticker Shop',
+    });
+    shopBtn.addEventListener('click', () => {
+      playSound('tap');
+      onOpenWorkshop?.();
+    });
 
     const startBtn = el('button', {
       type: 'button',
@@ -91,12 +128,14 @@ export function initRoomHub(hostEl, { onStartDay, onOpenParent } = {}) {
       onStartDay?.();
     });
 
+    const ctaRow = el('div', { className: 'hub-cta-row' }, [startBtn, shopBtn]);
+
     const foot = el('div', { className: 'hub-foot' }, [
       el('span', { text: `ROOM 46 FOUND: ${s.room46Wins || 0}  ·  FIELD NOTES: ${(s.permanentNotes || []).length}  ·  BC PUZZLES: ${s.totalSolved}` }),
       el('span', { text: '100% BC GRADE 2–3 CURRICULUM' }),
     ]);
 
-    hostEl.appendChild(el('div', { className: 'hub-card', style: 'max-width:720px;' }, [topRow, letter, steps, startBtn, foot]));
+    hostEl.appendChild(el('div', { className: 'hub-card', style: 'max-width:740px;' }, [topRow, eventBanner, metaStrip, letter, steps, ctaRow, foot].filter(Boolean)));
   }
 
   function show() {

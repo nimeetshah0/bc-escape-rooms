@@ -107,6 +107,32 @@ export function playSound(kind = 'tap') {
   }
 }
 
+export function playComboSound(streak = 1) {
+  if (getState()?.muted) return;
+  const clamped = Math.max(1, Math.min(5, Math.floor(Number(streak) || 1)));
+  // Ascending triumphant chime ladder rising with streak 1..5
+  const ladder = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66];
+  const notes = ladder.slice(0, clamped + 1);
+  notes.forEach((f, i) => {
+    playTone(f, i * 0.065, 0.24 + (i === notes.length - 1 ? 0.16 : 0), i % 2 === 0 ? 'triangle' : 'sine', 0.085);
+  });
+}
+
+export function playSecretSound() {
+  if (getState()?.muted) return;
+  // Magical discovery harp shimmer
+  [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98].forEach((f, i) => {
+    playTone(f, i * 0.055, 0.42, 'sine', 0.075);
+  });
+}
+
+export function playBuddyCheer() {
+  if (getState()?.muted) return;
+  // Happy playful two-note buddy chirp
+  playTone(740, 0, 0.11, 'sine', 0.08);
+  playTone(1046.5, 0.09, 0.18, 'triangle', 0.09);
+}
+
 export function stopSpeaking() {
   try {
     if (typeof window !== 'undefined' && window.speechSynthesis) {

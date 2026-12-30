@@ -18,6 +18,20 @@ import {
   makePrismBeamPuzzle,
   makeChimeRackPuzzle,
 } from './puzzleGenerator.js';
+import {
+  HALL_THEMES,
+  RARE_ROOMS,
+  getDailyEvent,
+  pickUnownedSticker,
+} from './metaCatalog.js';
+
+function formatDateKey(now = new Date()) {
+  const d = now instanceof Date ? now : new Date(now);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 export const GRID_COLS = 3;
 export const GRID_ROWS = 4;
@@ -354,6 +368,63 @@ export const ROOM_CATALOG = {
     },
     hook: 'Free rest stop! Gives +8 Steps and a crispy apple.',
   },
+  otter_cove: {
+    id: 'otter_cove',
+    code: 'X-11',
+    emoji: '🦦',
+    title: 'Otter Treasure Cove',
+    subject: 'math',
+    subjectBadge: '⭐ Rare Math',
+    isRare: true,
+    gemCost: 0,
+    hasLever: false,
+    rewardBadge: '⭐ +7 Stars · 🥾 +6 Steps',
+    baseDoors: ['N', 'E', 'W', 'S'],
+    palette: {
+      wallColor: '#e0f2fe', wainscotColor: '#0c4a6e', floorA: '#38bdf8', floorB: '#0284c7',
+      ceilingColor: '#bae6fd', trimColor: '#082f49', rugColor: '#0369a1', rugBorder: '#fde047',
+      windowGlow: '#e0f2fe', ambientHex: 0xecfeff, accentHex: 0x0284c7, skyBg: 0x082f49,
+    },
+    hook: 'Balance seashells & treasure weights with Splash the Sea Otter!',
+  },
+  owl_loft: {
+    id: 'owl_loft',
+    code: 'X-12',
+    emoji: '🦉',
+    title: 'Starlight Owl Loft',
+    subject: 'word',
+    subjectBadge: '⭐ Rare Words',
+    isRare: true,
+    gemCost: 0,
+    hasLever: false,
+    rewardBadge: '⭐ +7 Stars · 🔑 +1 Key',
+    baseDoors: ['N', 'E', 'W', 'S'],
+    palette: {
+      wallColor: '#ede9fe', wainscotColor: '#4c1d95', floorA: '#6d28d9', floorB: '#4c1d95',
+      ceilingColor: '#ddd6fe', trimColor: '#2e1065', rugColor: '#312e81', rugBorder: '#facc15',
+      windowGlow: '#fef3c7', ambientHex: 0xf5f3ff, accentHex: 0x7c3aed, skyBg: 0x1e1b4b,
+    },
+    hook: 'Spin glowing cipher rings high in Hoot’s treetop lookout!',
+  },
+  toy_vault: {
+    id: 'toy_vault',
+    code: 'X-13',
+    emoji: '🎁',
+    title: 'Aurora Toy Vault',
+    subject: 'artsPhe',
+    subjectBadge: '⭐ Rare Arts',
+    isRare: true,
+    gemCost: 0,
+    hasLever: false,
+    rewardBadge: '⭐ +7 Stars · 🥾 +8 Steps',
+    baseDoors: ['N', 'E', 'W', 'S'],
+    palette: {
+      wallColor: '#fdf2f8', wainscotColor: '#831843', floorA: '#be185d', floorB: '#9d174d',
+      ceilingColor: '#fce7f3', trimColor: '#500724', rugColor: '#581c87', rugBorder: '#fde047',
+      windowGlow: '#fef9c3', ambientHex: 0xfff1f2, accentHex: 0xdb2777, skyBg: 0x2e1065,
+    },
+    hook: 'Play rainbow chimes inside the sparkling toy treasure room!',
+  },
 };
 
 export const DRAFT_POOL = [
@@ -439,12 +510,20 @@ export function verifyParlorPuzzle(puzzle) {
    Day State Creation & Actions
    --------------------------------------------------------------------- */
 
-export function createDayState(dayNumber = 1, meta = {}, gradeMode = 2, seed = null) {
+export function createDayState(dayNumber = 1, meta = {}, gradeMode = 2, seed = null, now = new Date()) {
   const actualSeed = seed == null ? Math.floor(Math.random() * 1e9) : Number(seed);
   const rng = mulberry32(actualSeed);
   const grade = Number(gradeMode) === 3 ? 3 : 2;
   const stepsBonus = Math.min(20, Math.max(0, Number(meta?.permanentStepsBonus) || 0));
   const keysBonus = Math.min(3, Math.max(0, Number(meta?.permanentKeysBonus) || 0));
+  const dateKey = formatDateKey(now);
+  const dailyEvent = getDailyEvent(dateKey);
+  const themeEntry = HALL_THEMES[meta?.activeTheme] || HALL_THEMES.cedar;
+  const unlockedRareRooms = Array.isArray(meta?.unlockedRareRooms)
+    ? meta.unlockedRareRooms.filter((id) => Boolean(RARE_ROOMS[id] && ROOM_CATALOG[id]))
+    : [];
+  const trophyCount = (Number(meta?.room46Wins) || 0)
+    + (Array.isArray(meta?.collectedStickers) ? meta.collectedStickers.length : 0);
 
   const grid = Array.from({ length: GRID_ROWS }, () => Array(GRID_COLS).fill(null));
 
@@ -459,6 +538,11 @@ export function createDayState(dayNumber = 1, meta = {}, gradeMode = 2, seed = n
     doors: ['N', 'E', 'W'],
     lockedDoors: [],
     pickups: [{ id: 'ent_key', kind: 'key', amount: 1, label: 'Golden Key', emoji: '🔑', collected: false }],
+    secrets: [
+      { id: 'ent_rug', kind: 'rug', label: 'Loose Rug Corner', emoji: '🧶', revealed: false, rewardKind: 'stars' },
+    ],
+    palette: { ...themeEntry.palette },
+    activeTheme: themeEntry.id,
     noteId: 'note_welcome',
     puzzleSolved: true,
     puzzle: null,
@@ -478,6 +562,7 @@ export function createDayState(dayNumber = 1, meta = {}, gradeMode = 2, seed = n
     doors: ['N', 'E', 'S', 'W'],
     lockedDoors: [],
     pickups: [{ id: 'rm46_key', kind: 'room46Key', amount: 1, label: 'Starlight Key', emoji: '👑', collected: false }],
+    secrets: [],
     noteId: 'note_room46',
     puzzleSolved: true,
     puzzle: null,
@@ -489,17 +574,26 @@ export function createDayState(dayNumber = 1, meta = {}, gradeMode = 2, seed = n
   grid[3][1] = entrance;
   grid[0][1] = antechamber;
 
+  const totalSteps = 25 + stepsBonus + (dailyEvent.bonusSteps || 0);
+  const totalKeys = 1 + keysBonus + (dailyEvent.bonusKeys || 0);
+
   return {
     dayNumber: Math.max(1, Math.round(Number(dayNumber) || 1)),
+    dateKey,
+    dailyEvent,
     gradeMode: grade,
     seed: actualSeed,
     rngState: Math.floor(rng() * 1e9),
-    steps: 25 + stepsBonus,
-    maxSteps: 25 + stepsBonus,
-    keys: 1 + keysBonus,
+    steps: totalSteps,
+    maxSteps: totalSteps,
+    keys: totalKeys,
     gems: 0,
     coins: 0,
     vaultUnlocked: false,
+    comboStreak: 0,
+    secretsFoundToday: 0,
+    unlockedRareRooms,
+    trophyCount,
     tools: {
       magnifier: false,
       room46Key: false,
@@ -522,6 +616,7 @@ export function createDayState(dayNumber = 1, meta = {}, gradeMode = 2, seed = n
       doors: ['S'],
       lockedDoors: [],
       pickups: [],
+      secrets: [],
       noteId: 'note_victory46',
       puzzleSolved: true,
       puzzle: null,
@@ -617,6 +712,34 @@ export function buildRoomInstance(templateId, col, row, doors, state, seedOffset
   } else if (templateId === 'cabin') {
     noteId = 'note_levers';
     pickups = [{ id: `${col}_${row}_apple`, kind: 'steps', amount: 5, label: 'BC Apple (+5 Steps)', emoji: '🍎', collected: false }];
+  } else if (templateId === 'otter_cove') {
+    puzzle = { ...makeScalePuzzle(rng, grade), requiresItemIds: [], rewardText: '⭐ +7 Stars & 🥾 +6 Steps' };
+  } else if (templateId === 'owl_loft') {
+    puzzle = { ...makeCipherWheelPuzzle(rng, 'word', grade), requiresItemIds: [], rewardText: '⭐ +7 Stars & 🔑 +1 Key' };
+  } else if (templateId === 'toy_vault') {
+    puzzle = { ...makeChimeRackPuzzle(rng, grade), requiresItemIds: [], rewardText: '⭐ +7 Stars & 🥾 +8 Steps' };
+  }
+
+  // Generate 1-2 deterministic interactive room secrets (rug / painting / chest)
+  const secretDefs = [
+    { kind: 'rug', label: 'Loose Rug Corner', emoji: '🧶' },
+    { kind: 'painting', label: 'Crooked Frame', emoji: '🖼️' },
+    { kind: 'chest', label: 'Tiny Cedar Box', emoji: '📦' },
+  ];
+  const rewardKinds = ['sticker', 'stars', 'steps', 'key'];
+  const secretCount = (state.dailyEvent?.extraSecrets || tpl.isRare) ? 2 : 1;
+  const secrets = [];
+  for (let i = 0; i < secretCount; i += 1) {
+    const def = secretDefs[(Math.floor(rng() * secretDefs.length) + i) % secretDefs.length];
+    const rewardKind = rewardKinds[Math.floor(rng() * rewardKinds.length)];
+    secrets.push({
+      id: `${templateId}_${col}_${row}_sec_${i}`,
+      kind: def.kind,
+      label: def.label,
+      emoji: def.emoji,
+      revealed: false,
+      rewardKind,
+    });
   }
 
   return {
@@ -626,6 +749,7 @@ export function buildRoomInstance(templateId, col, row, doors, state, seedOffset
     title: tpl.title,
     subject: tpl.subject,
     subjectBadge: tpl.subjectBadge,
+    isRare: Boolean(tpl.isRare),
     hasLever: Boolean(tpl.hasLever),
     rewardBadge: tpl.rewardBadge,
     col,
@@ -633,6 +757,7 @@ export function buildRoomInstance(templateId, col, row, doors, state, seedOffset
     doors: safeDoors,
     lockedDoors,
     pickups,
+    secrets,
     noteId,
     puzzle,
     puzzleSolved: !puzzle,
@@ -727,8 +852,13 @@ export function getDoorDraftOptions(state, dir) {
     return chosen;
   };
 
+  const extraRare = Array.isArray(state.unlockedRareRooms)
+    ? state.unlockedRareRooms.filter((id) => Boolean(ROOM_CATALOG[id] && !DRAFT_POOL.includes(id)))
+    : [];
+  const candidatePool = extraRare.length > 0 ? [...DRAFT_POOL, ...extraRare] : DRAFT_POOL;
+
   while (picked.length < 3) {
-    pickNext(DRAFT_POOL, true);
+    pickNext(candidatePool, true);
     if (picked.length < 3 && draftedLever === false && picked.length === 2 && !picked.some((id) => leverRooms.includes(id)) && rng() < 0.45) {
       picked.push(rng() < 0.5 ? 'greenhouse' : 'sawmill');
     }
@@ -746,6 +876,7 @@ export function getDoorDraftOptions(state, dir) {
       title: tpl.title,
       subject: tpl.subject,
       subjectBadge: tpl.subjectBadge,
+      isRare: Boolean(tpl.isRare),
       hasLever: Boolean(tpl.hasLever),
       rewardBadge: tpl.rewardBadge,
       gemCost: 0,
@@ -826,43 +957,103 @@ export function collectRoomPickup(state, room, pickupId) {
   return p;
 }
 
-export function applyPuzzleReward(state, room) {
+export function revealRoomSecret(state, room, secretId, ownedStickers = []) {
+  const secret = room?.secrets?.find((s) => s.id === secretId && !s.revealed);
+  if (!secret) return null;
+  secret.revealed = true;
+  state.secretsFoundToday = (state.secretsFoundToday || 0) + 1;
+  const starMult = state.dailyEvent?.starMult || 1;
+  const rng = mulberry32(((room.seed || state.seed || 1) + state.secretsFoundToday * 43) >>> 0);
+
+  let starsEarned = 0;
+  let sticker = null;
+  let rewardText = '';
+
+  if (secret.rewardKind === 'sticker') {
+    sticker = pickUnownedSticker(ownedStickers, rng);
+    if (sticker) {
+      starsEarned = 3 * starMult;
+      rewardText = `${sticker.emoji} Sticker: ${sticker.name}! +${starsEarned} ⭐`;
+    } else {
+      starsEarned = 5 * starMult;
+      rewardText = `⭐ +${starsEarned} Maple Stars!`;
+    }
+  } else if (secret.rewardKind === 'steps') {
+    state.steps += 3;
+    starsEarned = 2 * starMult;
+    rewardText = `🥾 +3 Steps & +${starsEarned} ⭐!`;
+  } else if (secret.rewardKind === 'key') {
+    state.keys += 1;
+    starsEarned = 2 * starMult;
+    rewardText = `🔑 +1 Golden Key & +${starsEarned} ⭐!`;
+  } else {
+    starsEarned = 4 * starMult;
+    rewardText = `⭐ +${starsEarned} Maple Stars!`;
+  }
+
+  return { secret, rewardText, starsEarned, sticker };
+}
+
+export function applyPuzzleReward(state, room, { usedHint = false, ownedStickers = [] } = {}) {
   if (!room || room.puzzleSolved) return null;
   room.puzzleSolved = true;
+
+  state.comboStreak = usedHint ? 1 : (state.comboStreak || 0) + 1;
+  const starMult = state.dailyEvent?.starMult || 1;
+  const comboBonus = Math.min(6, Math.max(0, state.comboStreak - 1) * 2);
+  const rareBonus = room.isRare ? 3 : 0;
+  const starsEarned = (4 + comboBonus + rareBonus) * starMult;
+
+  let bonusSticker = null;
+  if (state.comboStreak >= 2 || room.isRare) {
+    const rng = mulberry32(((room.seed || state.seed || 1) + state.comboStreak * 79) >>> 0);
+    bonusSticker = pickUnownedSticker(ownedStickers, rng);
+  }
+
+  let message = '✨ Puzzle solved!';
   if (room.templateId === 'bakery') {
     state.steps += 6;
     state.keys += 1;
-    return '🥾 +6 Steps & 🔑 +1 Golden Key!';
-  }
-  if (room.templateId === 'market') {
+    message = '🥾 +6 Steps & 🔑 +1 Golden Key!';
+  } else if (room.templateId === 'market') {
     state.keys += 2;
-    return '🔑 +2 Golden Keys earned!';
-  }
-  if (room.templateId === 'sawmill' && room.lever) {
+    message = '🔑 +2 Golden Keys earned!';
+  } else if (room.templateId === 'sawmill' && room.lever) {
     room.lever.unlocked = true;
     state.steps += 4;
-    return '⚡ Red Vault Lever unlocked! Pull it on the wall (+4 Steps)!';
-  }
-  if (room.templateId === 'greenhouse' && room.lever) {
+    message = '⚡ Red Vault Lever unlocked! Pull it on the wall (+4 Steps)!';
+  } else if (room.templateId === 'greenhouse' && room.lever) {
     room.lever.unlocked = true;
     state.steps += 4;
-    return '⚡ Red Vault Lever unlocked! Pull it on the wall (+4 Steps)!';
-  }
-  if (room.templateId === 'library' || room.templateId === 'storyroom' || room.templateId === 'tidepool') {
+    message = '⚡ Red Vault Lever unlocked! Pull it on the wall (+4 Steps)!';
+  } else if (room.templateId === 'library' || room.templateId === 'storyroom' || room.templateId === 'tidepool') {
     state.keys += 1;
     state.steps += 5;
-    return '🔑 +1 Golden Key & 🥾 +5 Steps!';
-  }
-  if (room.templateId === 'maproom') {
+    message = '🔑 +1 Golden Key & 🥾 +5 Steps!';
+  } else if (room.templateId === 'maproom') {
     state.keys += 2;
-    return '🔑 +2 Golden Keys earned!';
-  }
-  if (room.templateId === 'music') {
+    message = '🔑 +2 Golden Keys earned!';
+  } else if (room.templateId === 'music') {
     state.steps += 8;
     state.keys += 1;
-    return '🎵 +8 Steps & 🔑 +1 Golden Key!';
+    message = '🎵 +8 Steps & 🔑 +1 Golden Key!';
+  } else if (room.templateId === 'otter_cove') {
+    state.steps += 6;
+    message = '🦦 +6 Steps & Treasure Stars!';
+  } else if (room.templateId === 'owl_loft') {
+    state.keys += 1;
+    message = '🦉 +1 Golden Key & Starlight Stars!';
+  } else if (room.templateId === 'toy_vault') {
+    state.steps += 8;
+    message = '🎁 +8 Steps & Aurora Stars!';
   }
-  return '✨ Puzzle solved!';
+
+  return {
+    message,
+    starsEarned,
+    comboStreak: state.comboStreak,
+    bonusSticker,
+  };
 }
 
 /**

@@ -74,10 +74,62 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
   fillLight.position.set(0, 3.35, 0.2);
   scene.add(fillLight);
 
-  // Reusable Comic Sparkle Burst Pool (cel-shaded octahedrons with crisp ink feel)
+  // Reusable Comic Sparkle Burst & Tumbling Confetti Pools
   const burstToonGrad = createToonGradientMap(THREE);
   const particles = [];
   const burstGeo = new THREE.OctahedronGeometry(0.075, 0);
+  const confetti = [];
+  const confettiGeo = new THREE.PlaneGeometry(0.11, 0.068);
+  const CONFETTI_COLORS = [0xfacc15, 0x38bdf8, 0x10b981, 0xec4899, 0xf97316];
+
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  let shakeIntensity = 0;
+  let shakeDuration = 0;
+  let shakeRemaining = 0;
+
+  function triggerShake(intensity = 0.06, duration = 0.24) {
+    if (prefersReducedMotion) return;
+    shakeIntensity = Math.max(0, Number(intensity) || 0.06);
+    shakeDuration = Math.max(0.05, Number(duration) || 0.24);
+    shakeRemaining = shakeDuration;
+  }
+
+  function spawnConfetti(origin, count = 26) {
+    const ox = origin?.x ?? 0;
+    const oy = origin?.y ?? 1.4;
+    const oz = origin?.z ?? 0;
+    const actualCount = device.lowPowerTier ? Math.max(10, Math.round(count * 0.55)) : count;
+    for (let i = 0; i < actualCount; i++) {
+      const hex = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+      const mat = new THREE.MeshBasicMaterial({
+        color: hex,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 1,
+      });
+      const mesh = new THREE.Mesh(confettiGeo, mat);
+      mesh.position.set(ox, oy, oz);
+      const a = Math.random() * Math.PI * 2;
+      const spd = 1.0 + Math.random() * 2.6;
+      const vy = 2.0 + Math.random() * 2.8;
+      scene.add(mesh);
+      confetti.push({
+        mesh,
+        mat,
+        vx: Math.cos(a) * spd,
+        vy,
+        vz: Math.sin(a) * spd,
+        rx: (Math.random() - 0.5) * 10,
+        ry: (Math.random() - 0.5) * 10,
+        rz: (Math.random() - 0.5) * 10,
+        flutterPhase: Math.random() * Math.PI * 2,
+        life: 1.45 + Math.random() * 0.65,
+        maxLife: 1.8,
+      });
+    }
+  }
 
   function spawnBurst(origin, colorHex = 0xfde047, count = 16) {
     const ox = origin?.x ?? 0;
@@ -182,7 +234,46 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
       }
     }
 
+    // Update tumbling comic confetti
+    for (let i = confetti.length - 1; i >= 0; i--) {
+      const c = confetti[i];
+      c.life -= safeDt;
+      c.vy -= 3.2 * safeDt;
+      c.vx *= Math.max(0, 1 - safeDt * 0.8);
+      c.vz *= Math.max(0, 1 - safeDt * 0.8);
+      c.mesh.position.x += (c.vx + Math.sin(elapsed * 5 + c.flutterPhase) * 0.35) * safeDt;
+      c.mesh.position.y += c.vy * safeDt;
+      c.mesh.position.z += c.vz * safeDt;
+      c.mesh.rotation.x += c.rx * safeDt;
+      c.mesh.rotation.y += c.ry * safeDt;
+      c.mesh.rotation.z += c.rz * safeDt;
+      c.mat.opacity = Math.max(0, Math.min(1, c.life / 0.55));
+      if (c.life <= 0) {
+        scene.remove(c.mesh);
+        c.mat.dispose();
+        confetti.splice(i, 1);
+      }
+    }
+
+    // Apply smooth damped camera micro-shake without drifting player position
+    let sx = 0;
+    let sy = 0;
+    if (shakeRemaining > 0) {
+      shakeRemaining = Math.max(0, shakeRemaining - safeDt);
+      const decay = shakeRemaining / Math.max(0.001, shakeDuration);
+      const amp = shakeIntensity * decay;
+      sx = (Math.random() - 0.5) * 2 * amp;
+      sy = (Math.random() - 0.5) * 2 * amp;
+      camera.position.x += sx;
+      camera.position.y += sy;
+    }
+
     renderer.render(scene, camera);
+
+    if (sx !== 0 || sy !== 0) {
+      camera.position.x -= sx;
+      camera.position.y -= sy;
+    }
   }
 
   return {
@@ -191,6 +282,8 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
     renderer,
     device,
     spawnBurst,
+    spawnConfetti,
+    triggerShake,
     applyRoomTheme,
     requestShadowUpdate,
     resize,

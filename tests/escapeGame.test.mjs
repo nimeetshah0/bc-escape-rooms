@@ -33,12 +33,23 @@ const {
   moveThroughDoor,
   pullAntechamberLever,
   collectRoomPickup,
+  revealRoomSecret,
+  applyPuzzleReward,
   getKidMissionText,
   makeDartboardPuzzle,
   makeParlorPuzzle,
   verifyParlorPuzzle,
   getCurrentRoom,
 } = await import('../src/data/mansionEngine.js');
+const {
+  BUDDIES,
+  BUDDY_HATS,
+  HALL_THEMES,
+  RARE_ROOMS,
+  STICKERS,
+  getDailyEvent,
+  getDailyQuests,
+} = await import('../src/data/metaCatalog.js');
 const { CURRICULUM_TOPICS } = await import('../src/data/curriculum.js');
 const { mulberry32 } = await import('../src/data/puzzleGenerator.js');
 const {
@@ -59,6 +70,11 @@ const {
   advanceDay,
   recordPermanentNote,
   recordRoom46Reached,
+  addMapleStars,
+  unlockAndEquip,
+  collectSticker,
+  recordDailyQuestEvent,
+  claimDailyChest,
   normalizeState,
   resetAll,
 } = await import('../src/state/gameState.js');
@@ -239,10 +255,12 @@ test('3x4 BC Explorer Lodge rotates/prunes doors, guarantees free BC rooms & lev
   assert.deepEqual(pruneOutOfBoundsDoors(['N', 'E', 'S', 'W'], 1, 0, 'antechamber').sort(), ['E', 'N', 'S', 'W']);
 
   const ds = createDayState(1, getState(), 2, 4242);
+  const bSteps = ds.dailyEvent?.bonusSteps || 0;
+  const bKeys = ds.dailyEvent?.bonusKeys || 0;
   assert.equal(getCurrentRoom(ds).templateId, 'entrance');
   assert.deepEqual(ds.currentCoord, { col: 1, row: 3 });
-  assert.equal(ds.steps, 25);
-  assert.equal(ds.keys, 1);
+  assert.equal(ds.steps, 25 + bSteps);
+  assert.equal(ds.keys, 1 + bKeys);
   assert.equal(ds.vaultUnlocked, false);
   assert.equal(inspectDoor(ds, 'N').status, 'draft');
   assert.ok(getKidMissionText(ds).length > 5);
@@ -256,7 +274,7 @@ test('3x4 BC Explorer Lodge rotates/prunes doors, guarantees free BC rooms & lev
   const r1 = draftAndEnterRoom(ds, 'N', 'bakery');
   assert.equal(r1.col, 1);
   assert.equal(r1.row, 2);
-  assert.equal(ds.steps, 24);
+  assert.equal(ds.steps, 24 + bSteps);
   assert.ok(getKidMissionText(ds).includes('Scale'));
 
   // After 1st drafted room, if vault is still sealed, a Lever room (greenhouse/sawmill) is guaranteed!
@@ -307,9 +325,58 @@ test('3x4 BC Explorer Lodge rotates/prunes doors, guarantees free BC rooms & lev
   const d2 = advanceDay();
   assert.equal(d2, 2);
   const ds2 = createDayState(d2, getState(), 2, 999);
-  assert.equal(ds2.steps, 30); // +5 permanent steps!
-  assert.equal(ds2.keys, 2);   // +1 permanent key!
+  assert.equal(ds2.steps, 30 + (ds2.dailyEvent?.bonusSteps || 0)); // +5 permanent steps + daily bonus
+  assert.equal(ds2.keys, 2 + (ds2.dailyEvent?.bonusKeys || 0));     // +1 permanent key + daily bonus
   assert.equal(getState().permanentNotes.length, 1);
+});
+
+test('Meta-progression catalog, Maple Stars shop, stickers, daily quests, secrets & combo streaks work cleanly', () => {
+  resetAll();
+  assert.equal(Object.keys(BUDDIES).length, 4);
+  assert.equal(Object.keys(BUDDY_HATS).length, 6);
+  assert.equal(Object.keys(HALL_THEMES).length, 4);
+  assert.equal(Object.keys(RARE_ROOMS).length, 3);
+  assert.equal(STICKERS.length, 16);
+  assert.ok(getDailyEvent('2026-12-30').id);
+  assert.equal(getDailyQuests('2026-12-30').length, 3);
+
+  addMapleStars(50);
+  assert.equal(getState().mapleStars, 50);
+  const unlock = unlockAndEquip('buddy', 'otter', 15);
+  assert.equal(unlock.ok, true);
+  assert.equal(getState().activeBuddy, 'otter');
+  assert.ok(getState().unlockedBuddies.includes('otter'));
+  assert.equal(getState().mapleStars, 35);
+
+  const unlockRare = unlockAndEquip('rare_room', 'otter_cove', 15);
+  assert.equal(unlockRare.ok, true);
+  assert.ok(getState().unlockedRareRooms.includes('otter_cove'));
+
+  assert.equal(collectSticker(STICKERS[0].id).isNew, true);
+  assert.equal(collectSticker(STICKERS[0].id).isNew, false);
+
+  // Daily Quests + Gift Chest
+  const fixedNow = new Date('2026-12-30T12:00:00Z');
+  recordDailyQuestEvent('solve_2', 2, fixedNow);
+  recordDailyQuestEvent('secret_2', 2, fixedNow);
+  recordDailyQuestEvent('lever_or_vault', 1, fixedNow);
+  const chest = claimDailyChest(fixedNow);
+  assert.equal(chest.ok, true);
+  assert.ok(chest.starsAwarded > 0);
+  assert.equal(claimDailyChest(fixedNow).ok, false);
+
+  // Room secrets & puzzle combo rewards
+  const ds = createDayState(1, getState(), 2, 777, fixedNow);
+  const ent = getCurrentRoom(ds);
+  assert.ok(Array.isArray(ent.secrets) && ent.secrets.length >= 1);
+  const secRes = revealRoomSecret(ds, ent, ent.secrets[0].id, getState().collectedStickers);
+  assert.ok(secRes && secRes.rewardText);
+  assert.equal(revealRoomSecret(ds, ent, ent.secrets[0].id, []), null);
+
+  const bakery = buildRoomInstance('bakery', 1, 2, ['N', 'S'], ds, 12);
+  const pRes = applyPuzzleReward(ds, bakery, { usedHint: false, ownedStickers: [] });
+  assert.ok(pRes && pRes.starsEarned >= 4 && pRes.comboStreak === 1);
+  assert.ok(pRes.message);
 });
 
 test('Dartboard and Three-Box Parlor puzzles generate cleanly across 30 seeds & both grades', () => {

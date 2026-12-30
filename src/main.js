@@ -17,19 +17,31 @@ import {
   draftAndEnterRoom,
   moveThroughDoor,
   collectRoomPickup,
+  revealRoomSecret,
   applyPuzzleReward,
   pullAntechamberLever,
   buyCommissaryItem,
 } from './data/mansionEngine.js';
+import { BUDDIES, HALL_THEMES, pickUnownedSticker } from './data/metaCatalog.js';
 import * as gameState from './state/gameState.js';
-import { playSound, speakText, stopSpeaking, installAudioUnlock } from './audio/sound.js';
+import {
+  playSound,
+  playComboSound,
+  playSecretSound,
+  playBuddyCheer,
+  speakText,
+  stopSpeaking,
+  installAudioUnlock,
+} from './audio/sound.js';
 import { createSceneManager } from './engine/sceneManager.js';
 import { buildMansionRoom } from './engine/mansionRoomBuilder.js';
 import { createFpController } from './engine/fpController.js';
 import { createFirstPersonHands } from './engine/firstPersonHands.js';
+import { createBuddyCompanion } from './engine/buddyCompanion.js';
 import { initRoomHub } from './ui/roomHub.js';
 import { initDraftingOverlay } from './ui/draftingOverlay.js';
-import { initHud } from './ui/hud.js';
+import { initWorkshopOverlay } from './ui/workshopOverlay.js';
+import { initHud, showBuddyBubble } from './ui/hud.js';
 import { initTouchControls } from './ui/touchControls.js';
 import { initPuzzleInspector } from './ui/puzzleInspector.js';
 import { initParentCorner } from './ui/parentCorner.js';
@@ -53,6 +65,7 @@ function bootstrap() {
   const touchControlsRoot = document.getElementById('touch-controls-root');
   const inspectorRoot = document.getElementById('puzzle-inspector-root');
   const draftingRoot = document.getElementById('drafting-root');
+  const workshopRoot = document.getElementById('workshop-root');
   const hubRoot = document.getElementById('room-hub-root');
   const victoryRoot = document.getElementById('victory-root');
   const journalDialog = document.getElementById('clue-journal-dialog');
@@ -66,13 +79,24 @@ function bootstrap() {
   }
 
   const hands = createFirstPersonHands(THREE, sceneManager.camera, sceneManager.scene);
+  const initialState = gameState.getState();
+  const buddy = createBuddyCompanion(THREE, sceneManager.scene, {
+    buddyId: initialState.activeBuddy || 'bear',
+    hatId: initialState.activeHat || 'none',
+  });
 
-  let dayState = createDayState(gameState.getState().dayNumber || 1, gameState.getState(), gameState.getState().gradeMode);
+  function getActiveBuddyMeta() {
+    const id = gameState.getState().activeBuddy || 'bear';
+    return BUDDIES[id] || BUDDIES.bear;
+  }
+
+  let dayState = createDayState(initialState.dayNumber || 1, initialState, initialState.gradeMode);
   let currentRoomObj = null;
   let lastPromptId = '';
 
   let hub;
   let drafting;
+  let workshop;
   let hud;
   let touch;
   let inspector;
@@ -88,6 +112,7 @@ function bootstrap() {
     const blocked =
       !hubRoot.hidden ||
       drafting?.isOpen() ||
+      workshop?.isOpen() ||
       !victoryRoot.hidden ||
       inspector?.isOpen() ||
       journalDialog?.open ||
@@ -119,6 +144,7 @@ function bootstrap() {
       colliders: currentRoomObj.colliders,
       interactables: currentRoomObj.interactables,
     });
+    buddy.resetForRoom(spawn);
     lastPromptId = '';
     hud?.bind(() => dayState);
     hands.setHeldItem(dayState.tools.room46Key ? { id: 'room46Key', meshKind: 'key' } : dayState.tools.magnifier ? { id: 'magnifier', meshKind: 'magnifier' } : null);
@@ -127,6 +153,9 @@ function bootstrap() {
       showRoom46Celebration();
     } else if (dayState.steps <= 0) {
       showDayEnded();
+    } else if (hubRoot.hidden && room.secrets?.some((sec) => !sec.revealed)) {
+      const bm = getActiveBuddyMeta();
+      showBuddyBubble('Sniff sniff! Something shiny is hiding in this room!', bm.emoji);
     }
     updateControlsActive();
   }
@@ -161,6 +190,8 @@ function bootstrap() {
                 : `[ ENTER ] ${info.neighbor?.title?.toUpperCase() || 'ROOM'}`;
     } else if (target.kind === 'pickup') {
       btn.textContent = `[ PICK UP ] ${target.spec.title.toUpperCase()}`;
+    } else if (target.kind === 'secret') {
+      btn.textContent = `[ CHECK SECRET 🔎 ] ${target.spec.title.toUpperCase()}`;
     } else if (target.kind === 'note') {
       btn.textContent = `[ READ NOTE ]`;
     } else if (target.kind === 'lever') {
@@ -246,6 +277,28 @@ function bootstrap() {
       return;
     }
 
+    if (target.kind === 'secret') {
+      hands.triggerAction('grab');
+      const res = revealRoomSecret(dayState, cur, target.secretId, gameState.getState().collectedStickers);
+      if (res) {
+        currentRoomObj?.markSecretRevealed?.(target.secretId);
+        buddy.celebrate();
+        sceneManager.spawnConfetti(target.position, 22);
+        sceneManager.triggerShake(0.05, 0.2);
+        playSecretSound();
+        hud?.showComicPop('SECRET!', 'gold');
+        if (res.starsEarned > 0) gameState.addMapleStars(res.starsEarned);
+        if (res.sticker?.id) gameState.collectSticker(res.sticker.id);
+        gameState.recordDailyQuestEvent('secret_2', 1);
+        hud?.showToast(res.rewardText);
+        const bm = getActiveBuddyMeta();
+        showBuddyBubble(`${bm.cheer} Found a secret!`, bm.emoji);
+        hud?.render();
+        lastPromptId = '';
+      }
+      return;
+    }
+
     if (target.kind === 'note') {
       const note = ESTATE_NOTES[target.noteId];
       if (!note) return;
@@ -271,10 +324,18 @@ function bootstrap() {
       }
       hands.triggerAction('grab');
       playSound('doorOpen');
+      playBuddyCheer();
+      buddy.celebrate();
+      sceneManager.spawnConfetti(target.position, 28);
+      sceneManager.triggerShake(0.09, 0.3);
       hud?.showComicPop('KA-CHUNK!', 'rose');
       pullAntechamberLever(dayState, target.leverId);
+      gameState.recordDailyQuestEvent('lever_or_vault', 1);
+      gameState.addMapleStars(5);
       currentRoomObj?.markLeverPulled();
-      hud?.showToast('🔓 SPIRIT BEAR VAULT UNLOCKED! Head to the top center room!');
+      hud?.showToast('🔓 SPIRIT BEAR VAULT UNLOCKED! +5 ⭐ Maple Stars!');
+      const bm = getActiveBuddyMeta();
+      showBuddyBubble('WHOA! The Spirit Bear Vault gate is wide open!', bm.emoji);
       hud?.render();
       return;
     }
@@ -384,7 +445,14 @@ function bootstrap() {
 
   function showRoom46Celebration() {
     playSound('escape');
+    buddy.celebrate();
+    sceneManager.spawnConfetti({ x: 0, y: 2.0, z: 0 }, 36);
+    sceneManager.triggerShake(0.09, 0.3);
     const reward = gameState.recordRoom46Reached();
+    gameState.addMapleStars(15);
+    gameState.recordDailyQuestEvent('lever_or_vault', 1);
+    const bonusSticker = pickUnownedSticker(gameState.getState().collectedStickers);
+    if (bonusSticker?.id) gameState.collectSticker(bonusSticker.id);
     gameState.recordPermanentNote(ESTATE_NOTES.note_victory46);
     victoryRoot.textContent = '';
     const card = document.createElement('div');
@@ -392,7 +460,7 @@ function bootstrap() {
     card.innerHTML = `
       <div style="font-size:3.2rem;">🌌</div>
       <h2 style="margin:0;font-family:var(--font-serif);">Welcome to Room 46!</h2>
-      <p style="margin:0;font-family:var(--font-serif);color:var(--ink);">Hooray! You explored BC Explorer Lodge and found the Northern Lights Observatory on Day ${dayState.dayNumber}! From now on, every Day starts with <strong>+${reward.permanentKeysBonus} Golden Key</strong> and <strong>+${reward.permanentStepsBonus} extra Steps</strong>.</p>
+      <p style="margin:0;font-family:var(--font-serif);color:var(--ink);">Hooray! You found the Northern Lights Observatory on Day ${dayState.dayNumber}! Earned <strong>+15 ⭐ Maple Stars</strong>${bonusSticker ? ` and a rare <strong>${bonusSticker.emoji} ${bonusSticker.name}</strong> sticker` : ''}! Every future Day starts with <strong>+${reward.permanentKeysBonus} Golden Key</strong> &amp; <strong>+${reward.permanentStepsBonus} Steps</strong>.</p>
     `;
     const btnRow = document.createElement('div');
     btnRow.style.cssText = 'display:flex;gap:8px;justify-content:center;flex-wrap:wrap;';
@@ -440,6 +508,7 @@ function bootstrap() {
     stopSpeaking();
     inspector?.close();
     drafting?.close();
+    workshop?.close();
     hud?.clearToasts();
     hud?.hide();
     hub?.show();
@@ -487,14 +556,59 @@ function bootstrap() {
     onClose: updateControlsActive,
   });
 
+  workshop = initWorkshopOverlay(workshopRoot, {
+    onChanged(category) {
+      const s = gameState.getState();
+      if (category === 'buddy' || category === 'hat') {
+        buddy.setAppearance(s.activeBuddy || 'bear', s.activeHat || 'none');
+        buddy.celebrate();
+        playBuddyCheer();
+      }
+      if (category === 'theme') {
+        const themeObj = HALL_THEMES[s.activeTheme] || HALL_THEMES.cedar;
+        const ent = dayState.grid?.[3]?.[1];
+        if (ent && themeObj?.palette) {
+          ent.palette = { ...themeObj.palette };
+        }
+        const cur = getCurrentRoom(dayState);
+        if (cur?.templateId === 'entrance') {
+          loadCurrentRoom3D('S');
+        }
+      }
+      if (category === 'rare_room') {
+        dayState.unlockedRareRooms = [...(s.unlockedRareRooms || [])];
+      }
+      hub?.render();
+      hud?.render();
+    },
+    onClose: updateControlsActive,
+  });
+
   hub = initRoomHub(hubRoot, {
     onStartDay: enterFreshEstate,
     onOpenParent: () => parent.open(),
+    onOpenWorkshop() { workshop.open('buddy'); updateControlsActive(); },
   });
 
   hud = initHud(hudRoot, {
     onOpenHub: openHub,
     onOpenMap() { drafting.openMap(dayState); updateControlsActive(); },
+    onOpenWorkshop() { workshop.open('buddy'); updateControlsActive(); },
+    onClaimDailyChest() {
+      const res = gameState.claimDailyChest();
+      if (res.ok) {
+        buddy.celebrate();
+        sceneManager.spawnConfetti({ x: 0, y: 1.6, z: 0 }, 30);
+        playSecretSound();
+        hud?.showComicPop('GIFT!', 'rose');
+        hud?.showToast(`🎁 Daily Gift opened! +${res.starsAwarded} ⭐ Maple Stars!`);
+        const bm = getActiveBuddyMeta();
+        showBuddyBubble(`Yay! We earned ${res.starsAwarded} bonus Maple Stars!`, bm.emoji);
+      } else {
+        hud?.showToast(res.reason);
+      }
+      hud?.render();
+    },
     onOpenNotes: openNotebook,
     onGuideNext: guideNext,
     onToggleNarration() {
@@ -515,17 +629,36 @@ function bootstrap() {
   inspector = initPuzzleInspector(inspectorRoot, {
     onSolved(_art, wb) {
       const cur = getCurrentRoom(dayState);
-      const rewardMsg = applyPuzzleReward(dayState, cur);
+      const res = applyPuzzleReward(dayState, cur, {
+        usedHint: false,
+        ownedStickers: gameState.getState().collectedStickers,
+      });
+      const msg = typeof res === 'string' ? res : res?.message;
+      const starsEarned = typeof res === 'object' ? (res?.starsEarned || 0) : 0;
+      const comboStreak = typeof res === 'object' ? (res?.comboStreak || 1) : 1;
+      const bonusSticker = typeof res === 'object' ? res?.bonusSticker : null;
+
       gameState.recordClueSolved({
         subject: wb.subject || 'math',
         topicId: wb.topicId || `${cur?.templateId}_${wb.type}`,
         prompt: `${wb.title}:${cur?.seed}`,
       });
-      sceneManager.spawnBurst({ x: 0, y: 1.4, z: 0 }, 0xfde047, 22);
-      hud?.showComicPop('SOLVED!', 'gold');
+      if (starsEarned > 0) gameState.addMapleStars(starsEarned);
+      gameState.recordBestCombo(comboStreak);
+      if (bonusSticker?.id) gameState.collectSticker(bonusSticker.id);
+      gameState.recordDailyQuestEvent('solve_2', 1);
+
+      buddy.celebrate();
+      playComboSound(comboStreak);
+      sceneManager.spawnConfetti({ x: 0, y: 1.5, z: 0 }, 28);
+      sceneManager.triggerShake(0.06, 0.22);
+      hud?.showComicPop(comboStreak >= 2 ? `×${comboStreak} COMBO!` : 'SOLVED!', 'gold');
+      const bm = getActiveBuddyMeta();
+      showBuddyBubble(`${bm.cheer}${starsEarned ? ` +${starsEarned} ⭐!` : ''}`, bm.emoji);
+
       controller.exitInspect();
       hud?.render();
-      if (rewardMsg) hud?.showToast(rewardMsg);
+      if (msg) hud?.showToast(msg);
       lastPromptId = '';
       updateControlsActive();
     },
@@ -560,6 +693,15 @@ function bootstrap() {
     elapsed += dt;
     const ctrl = controller.update(dt);
     hands.update(dt, elapsed, ctrl);
+    const curRoom = getCurrentRoom(dayState);
+    let hintPos = null;
+    if (curRoom?.secrets?.some((sec) => !sec.revealed)) {
+      const s0 = curRoom.secrets.find((sec) => !sec.revealed);
+      hintPos = currentRoomObj?.getInteractableById(`secret:${s0.id}`)?.position || null;
+    } else if (curRoom?.puzzle && !curRoom.puzzleSolved) {
+      hintPos = currentRoomObj?.getInteractableById('puzzle:main')?.position || null;
+    }
+    buddy.update(dt, elapsed, sceneManager.camera.position, sceneManager.camera.rotation.y, hintPos);
     currentRoomObj?.update(dt, elapsed);
     if (hubRoot.hidden && !drafting?.isOpen() && victoryRoot.hidden && !inspector.isOpen()) {
       renderInspectPrompt(ctrl.focusTarget);
@@ -572,11 +714,13 @@ function bootstrap() {
     sceneManager,
     controller,
     hands,
+    buddy,
     state: gameState,
     startDay: enterFreshEstate,
     getDayState: () => dayState,
     getCurrentRoom: () => getCurrentRoom(dayState),
     openMap() { drafting.openMap(dayState); updateControlsActive(); },
+    openWorkshop(tab = 'buddy') { workshop.open(tab); updateControlsActive(); },
     openHub,
     interactById(id) {
       const target = currentRoomObj?.getInteractableById(id);

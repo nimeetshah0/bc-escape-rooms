@@ -44,6 +44,25 @@ export function createDefaultState() {
     permanentStepsBonus: 0,
     permanentKeysBonus: 0,
     room46Wins: 0,
+    mapleStars: 0,
+    unlockedBuddies: ['bear'],
+    activeBuddy: 'bear',
+    unlockedHats: ['none'],
+    activeHat: 'none',
+    unlockedThemes: ['cedar'],
+    activeTheme: 'cedar',
+    unlockedRareRooms: [],
+    collectedStickers: [],
+    dailyProgress: {
+      dateKey: '',
+      solve_2: 0,
+      secret_2: 0,
+      lever_or_vault: 0,
+      claimedIds: [],
+      chestClaimed: false,
+    },
+    bestCombo: 0,
+    secretsFound: 0,
   };
 }
 
@@ -95,6 +114,36 @@ export function normalizeState(parsed) {
   const permanentKeysBonus = Math.max(0, Math.min(3, Math.round(Number(parsed.permanentKeysBonus) || 0)));
   const room46Wins = Math.max(0, Math.round(Number(parsed.room46Wins) || 0));
 
+  const mapleStars = Math.max(0, Math.round(Number(parsed.mapleStars) || 0));
+  const cleanIds = (arr, mustInclude = null) => {
+    const out = Array.isArray(arr)
+      ? [...new Set(arr.filter((v) => typeof v === 'string' && v.trim()))]
+      : [];
+    if (mustInclude && !out.includes(mustInclude)) out.unshift(mustInclude);
+    return out;
+  };
+  const unlockedBuddies = cleanIds(parsed.unlockedBuddies, 'bear');
+  const activeBuddy = unlockedBuddies.includes(parsed.activeBuddy) ? parsed.activeBuddy : 'bear';
+  const unlockedHats = cleanIds(parsed.unlockedHats, 'none');
+  const activeHat = unlockedHats.includes(parsed.activeHat) ? parsed.activeHat : 'none';
+  const unlockedThemes = cleanIds(parsed.unlockedThemes, 'cedar');
+  const activeTheme = unlockedThemes.includes(parsed.activeTheme) ? parsed.activeTheme : 'cedar';
+  const unlockedRareRooms = cleanIds(parsed.unlockedRareRooms);
+  const collectedStickers = cleanIds(parsed.collectedStickers);
+
+  const rawDaily = parsed.dailyProgress && typeof parsed.dailyProgress === 'object' ? parsed.dailyProgress : {};
+  const dailyProgress = {
+    dateKey: typeof rawDaily.dateKey === 'string' ? rawDaily.dateKey : '',
+    solve_2: Math.max(0, Math.round(Number(rawDaily.solve_2) || 0)),
+    secret_2: Math.max(0, Math.round(Number(rawDaily.secret_2) || 0)),
+    lever_or_vault: Math.max(0, Math.round(Number(rawDaily.lever_or_vault) || 0)),
+    claimedIds: cleanIds(rawDaily.claimedIds),
+    chestClaimed: Boolean(rawDaily.chestClaimed),
+  };
+
+  const bestCombo = Math.max(0, Math.round(Number(parsed.bestCombo) || 0));
+  const secretsFound = Math.max(0, Math.round(Number(parsed.secretsFound) || 0));
+
   return {
     gradeMode,
     dayNumber,
@@ -111,6 +160,18 @@ export function normalizeState(parsed) {
     permanentStepsBonus,
     permanentKeysBonus,
     room46Wins,
+    mapleStars,
+    unlockedBuddies,
+    activeBuddy,
+    unlockedHats,
+    activeHat,
+    unlockedThemes,
+    activeTheme,
+    unlockedRareRooms,
+    collectedStickers,
+    dailyProgress,
+    bestCombo,
+    secretsFound,
   };
 }
 
@@ -321,4 +382,155 @@ export function resetAll() {
 export function reloadFromStorage() {
   _state = loadState();
   return _state;
+}
+
+/* ---------------------------------------------------------------------
+   Meta Progression Actions (Maple Stars, Shop, Stickers, Daily Quests)
+   --------------------------------------------------------------------- */
+
+const DAILY_QUEST_TARGETS = {
+  solve_2: { target: 2, rewardStars: 6 },
+  secret_2: { target: 2, rewardStars: 6 },
+  lever_or_vault: { target: 1, rewardStars: 10 },
+};
+
+export function addMapleStars(amount) {
+  const delta = Math.round(Number(amount) || 0);
+  _state.mapleStars = Math.max(0, (_state.mapleStars || 0) + delta);
+  notify('maple-stars');
+  return _state.mapleStars;
+}
+
+export function unlockAndEquip(category, itemId, cost = 0) {
+  if (typeof itemId !== 'string' || !itemId.trim()) {
+    return { ok: false, reason: 'Invalid item id.' };
+  }
+  const map = {
+    buddy: { listKey: 'unlockedBuddies', activeKey: 'activeBuddy' },
+    hat: { listKey: 'unlockedHats', activeKey: 'activeHat' },
+    theme: { listKey: 'unlockedThemes', activeKey: 'activeTheme' },
+    rare_room: { listKey: 'unlockedRareRooms', activeKey: null },
+  };
+  const cfg = map[category];
+  if (!cfg) return { ok: false, reason: 'Invalid category.' };
+
+  if (!Array.isArray(_state[cfg.listKey])) _state[cfg.listKey] = [];
+  const list = _state[cfg.listKey];
+  const price = Math.max(0, Math.round(Number(cost) || 0));
+
+  if (list.includes(itemId)) {
+    if (cfg.activeKey) _state[cfg.activeKey] = itemId;
+    notify(`equip:${category}`);
+    return {
+      ok: true,
+      alreadyOwned: true,
+      unlocked: true,
+      equipped: Boolean(cfg.activeKey),
+      mapleStars: _state.mapleStars,
+    };
+  }
+
+  if ((_state.mapleStars || 0) < price) {
+    return {
+      ok: false,
+      reason: `Need ${price} Maple Stars (have ${_state.mapleStars || 0}).`,
+      mapleStars: _state.mapleStars || 0,
+    };
+  }
+
+  _state.mapleStars = (_state.mapleStars || 0) - price;
+  list.push(itemId);
+  if (cfg.activeKey) _state[cfg.activeKey] = itemId;
+  notify(`unlock:${category}`);
+  return {
+    ok: true,
+    alreadyOwned: false,
+    unlocked: true,
+    equipped: Boolean(cfg.activeKey),
+    mapleStars: _state.mapleStars,
+  };
+}
+
+export function collectSticker(stickerId) {
+  if (typeof stickerId !== 'string' || !stickerId.trim()) {
+    return { ok: false, isNew: false, total: _state.collectedStickers?.length || 0 };
+  }
+  if (!Array.isArray(_state.collectedStickers)) _state.collectedStickers = [];
+  const isNew = !_state.collectedStickers.includes(stickerId);
+  if (isNew) {
+    _state.collectedStickers.push(stickerId);
+    notify('sticker-collected');
+  }
+  return { ok: true, isNew, total: _state.collectedStickers.length };
+}
+
+export function getDailyProgress(now = new Date()) {
+  const dateKey = getLocalDateKey(now);
+  if (!_state.dailyProgress || _state.dailyProgress.dateKey !== dateKey) {
+    _state.dailyProgress = {
+      dateKey,
+      solve_2: 0,
+      secret_2: 0,
+      lever_or_vault: 0,
+      claimedIds: [],
+      chestClaimed: false,
+    };
+    persist();
+  }
+  return _state.dailyProgress;
+}
+
+export function recordDailyQuestEvent(kind, amount = 1, now = new Date()) {
+  const dp = getDailyProgress(now);
+  const inc = Math.max(0, Math.round(Number(amount) || 0));
+  if (!Object.prototype.hasOwnProperty.call(DAILY_QUEST_TARGETS, kind)) {
+    return { progress: dp, newlyClaimed: [], starsAwarded: 0 };
+  }
+  dp[kind] = (dp[kind] || 0) + inc;
+  if (kind === 'secret_2' && inc > 0) {
+    _state.secretsFound = (_state.secretsFound || 0) + inc;
+  }
+
+  const newlyClaimed = [];
+  let starsAwarded = 0;
+  for (const [qid, meta] of Object.entries(DAILY_QUEST_TARGETS)) {
+    if ((dp[qid] || 0) >= meta.target && !dp.claimedIds.includes(qid)) {
+      dp.claimedIds.push(qid);
+      newlyClaimed.push(qid);
+      starsAwarded += meta.rewardStars;
+    }
+  }
+  if (starsAwarded > 0) {
+    _state.mapleStars = (_state.mapleStars || 0) + starsAwarded;
+  }
+  notify('daily-quest');
+  return { progress: dp, newlyClaimed, starsAwarded };
+}
+
+export function claimDailyChest(now = new Date()) {
+  const dp = getDailyProgress(now);
+  if (dp.chestClaimed) {
+    return { ok: false, reason: 'Already claimed today.', mapleStars: _state.mapleStars };
+  }
+  const allDone = Object.entries(DAILY_QUEST_TARGETS).every(
+    ([qid, meta]) => dp.claimedIds.includes(qid) || (dp[qid] || 0) >= meta.target
+  );
+  if (!allDone) {
+    return { ok: false, reason: 'Complete all 3 daily quests first!', mapleStars: _state.mapleStars };
+  }
+  dp.chestClaimed = true;
+  const starsAwarded = 10;
+  _state.mapleStars = (_state.mapleStars || 0) + starsAwarded;
+  notify('daily-chest');
+  return { ok: true, starsAwarded, mapleStars: _state.mapleStars };
+}
+
+export function recordBestCombo(combo) {
+  const val = Math.max(0, Math.round(Number(combo) || 0));
+  if (val > (_state.bestCombo || 0)) {
+    _state.bestCombo = val;
+    notify('best-combo');
+    return { isNewBest: true, bestCombo: _state.bestCombo };
+  }
+  return { isNewBest: false, bestCombo: _state.bestCombo || 0 };
 }

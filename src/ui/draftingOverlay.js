@@ -128,13 +128,15 @@ export function initDraftingOverlay(hostEl, { onSelectDraft, onCallDay, onClose 
     choices.forEach((opt) => {
       const card = el('button', {
         type: 'button',
-        className: `bp-card${opt.hasLever ? ' has-lever' : ''}`,
+        className: `bp-card${opt.hasLever ? ' has-lever' : ''}${opt.isRare ? ' is-rare' : ''}`,
       }, [
         el('div', { className: 'bp-card-top' }, [
           el('span', { className: 'bp-code-tag', style: 'background:#163366;', text: opt.subjectBadge || 'BC Room' }),
-          opt.hasLever
-            ? el('span', { className: 'bp-lever-badge', text: '⚡ HAS LEVER!' })
-            : el('span', { className: 'bp-cost-tag', text: 'FREE' }),
+          opt.isRare
+            ? el('span', { className: 'bp-rare-badge', text: '✨ RARE!' })
+            : opt.hasLever
+              ? el('span', { className: 'bp-lever-badge', text: '⚡ HAS LEVER!' })
+              : el('span', { className: 'bp-cost-tag', text: 'FREE' }),
         ]),
         makeRotatedDoorSVG(opt.doors),
         el('div', { className: 'bp-card-title', text: `${opt.emoji || '🏠'} ${opt.title}` }),
