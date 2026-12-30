@@ -207,10 +207,10 @@ export function createFpController({ camera, domElement, onInteract } = {}) {
       const dx = it.position.x - pos.x;
       const dz = it.position.z - pos.z;
       const dist = Math.hypot(dx, dz);
-      const maxRange = (it.radius || 2.5) + 1.4;
+      const maxRange = it.radius || 2.0;
       if (dist > maxRange) continue;
       const dot = (dx * forward.x + dz * forward.z) / Math.max(0.01, dist);
-      if (dot < 0.3 && dist > 1.7) continue;
+      if (dot < 0.55 && dist > 1.2) continue;
       // Prioritize loose collectible items when right next to them!
       const itemBonus = it.kind === 'item' ? -0.65 : 0;
       const score = dist - dot * 1.15 + itemBonus;

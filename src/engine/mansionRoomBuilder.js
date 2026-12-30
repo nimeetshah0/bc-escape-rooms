@@ -498,7 +498,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
         position: wp,
         lookTarget: wp.clone(),
         hitMesh,
-        radius: 3.1,
+        radius: 2.35,
       });
     } else {
       // Closed wall: recessed sunlit window with exterior vista & god-ray!
@@ -642,7 +642,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
       position: new THREE.Vector3(px, 1.25, pz),
       lookTarget: new THREE.Vector3(px, 1.2, pz),
       hitMesh,
-      radius: 2.8,
+      radius: 2.25,
     });
   }
 
@@ -679,7 +679,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
       position: new THREE.Vector3(lx, 1.55, lz + 0.25),
       lookTarget: new THREE.Vector3(lx, 1.55, lz + 0.1),
       hitMesh,
-      radius: 2.9,
+      radius: 2.1,
     });
   }
 
@@ -713,7 +713,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
       position: new THREE.Vector3(nx, 0.9, nz),
       lookTarget: new THREE.Vector3(nx, 0.82, nz),
       hitMesh,
-      radius: 2.8,
+      radius: 1.95,
     });
   }
 
@@ -754,7 +754,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
       position: new THREE.Vector3(px, baseY, pz),
       lookTarget: new THREE.Vector3(px, baseY, pz),
       hitMesh,
-      radius: 3.1,
+      radius: 2.05,
     });
   });
 
@@ -861,7 +861,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
           position: new THREE.Vector3(rx, 0.25, rz),
           lookTarget: new THREE.Vector3(rx, 0.12, rz),
           hitMesh,
-          radius: 3.0,
+          radius: 2.05,
         });
       }
     } else if (sec.type === 'painting') {
@@ -919,7 +919,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
           position: new THREE.Vector3(px, 2.15, pz - 0.2),
           lookTarget: new THREE.Vector3(px, 2.25, pz - 0.05),
           hitMesh,
-          radius: 3.0,
+          radius: 2.05,
         });
       }
     } else {
@@ -989,7 +989,7 @@ export function buildMansionRoom(scene, roomInst, dayState, { onShadowsDirty } =
           position: new THREE.Vector3(cx, 0.65, cz),
           lookTarget: new THREE.Vector3(cx, 0.55, cz),
           hitMesh,
-          radius: 3.0,
+          radius: 2.05,
         });
       }
     }
