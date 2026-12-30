@@ -75,6 +75,9 @@ const {
   collectSticker,
   recordDailyQuestEvent,
   claimDailyChest,
+  addBuddyTreats,
+  feedBuddyTreat,
+  getBuddyTrickName,
   normalizeState,
   resetAll,
 } = await import('../src/state/gameState.js');
@@ -377,6 +380,38 @@ test('Meta-progression catalog, Maple Stars shop, stickers, daily quests, secret
   const pRes = applyPuzzleReward(ds, bakery, { usedHint: false, ownedStickers: [] });
   assert.ok(pRes && pRes.starsEarned >= 4 && pRes.comboStreak === 1);
   assert.ok(pRes.message);
+});
+
+test('Buddy treats, bond XP, level-up bonuses & trick names persist cleanly', () => {
+  resetAll();
+  assert.equal(getState().buddyTreats, 2);
+  assert.equal(getState().buddyBondLevel, 1);
+  assert.equal(getBuddyTrickName(1), 'Happy Spin');
+  assert.equal(getBuddyTrickName(2), 'Disco Hop Dance');
+
+  addBuddyTreats(1);
+  assert.equal(getState().buddyTreats, 3);
+
+  const f1 = feedBuddyTreat();
+  assert.equal(f1.ok, true);
+  assert.equal(f1.leveledUp, false);
+  const f2 = feedBuddyTreat();
+  assert.equal(f2.leveledUp, false);
+  const f3 = feedBuddyTreat();
+  assert.equal(f3.ok, true);
+  assert.equal(f3.leveledUp, true);
+  assert.equal(f3.level, 2);
+  assert.equal(f3.bonusStars, 5);
+  assert.equal(getState().mapleStars, 5);
+  assert.equal(getState().buddyTreats, 0);
+
+  const empty = feedBuddyTreat();
+  assert.equal(empty.ok, false);
+
+  const norm = normalizeState({ buddyBondXp: 7, buddyBondLevel: 3, buddyTreats: 4 });
+  assert.equal(norm.buddyBondXp, 7);
+  assert.equal(norm.buddyBondLevel, 3);
+  assert.equal(norm.buddyTreats, 4);
 });
 
 test('Dartboard and Three-Box Parlor puzzles generate cleanly across 30 seeds & both grades', () => {

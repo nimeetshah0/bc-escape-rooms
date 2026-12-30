@@ -276,6 +276,40 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
     }
   }
 
+  function spawnHearts(origin, count = 10) {
+    const ox = origin?.x ?? 0;
+    const oy = (origin?.y ?? 0) + 0.95;
+    const oz = origin?.z ?? 0;
+    const palette = [0xf43f5e, 0xfb7185, 0xf472b6, 0xfde047];
+    const actualCount = device.lowPowerTier ? Math.max(6, Math.round(count * 0.7)) : count;
+    for (let i = 0; i < actualCount; i++) {
+      const colorHex = palette[i % palette.length];
+      const mat = new THREE.MeshToonMaterial({
+        color: colorHex,
+        emissive: colorHex,
+        emissiveIntensity: 0.75,
+        gradientMap: burstToonGrad,
+        transparent: true,
+        opacity: 1,
+      });
+      const mesh = new THREE.Mesh(burstGeo, mat);
+      mesh.position.set(ox + (Math.random() - 0.5) * 0.45, oy, oz + (Math.random() - 0.5) * 0.45);
+      const a = Math.random() * Math.PI * 2;
+      const spd = 0.25 + Math.random() * 0.55;
+      const vy = 0.9 + Math.random() * 0.8;
+      scene.add(mesh);
+      particles.push({
+        mesh,
+        mat,
+        vx: Math.cos(a) * spd,
+        vy,
+        vz: Math.sin(a) * spd,
+        life: 0.95 + Math.random() * 0.35,
+        maxLife: 1.15,
+      });
+    }
+  }
+
   return {
     scene,
     camera,
@@ -283,6 +317,7 @@ export function createSceneManager(hostEl, { onContextLost, onContextRestored } 
     device,
     spawnBurst,
     spawnConfetti,
+    spawnHearts,
     triggerShake,
     applyRoomTheme,
     requestShadowUpdate,

@@ -3,7 +3,7 @@
    Comic-styled 4-tab shop & album sized cleanly for 1024×768 viewports.
    ===================================================================== */
 
-import { getState, unlockAndEquip } from '../state/gameState.js';
+import { getState, unlockAndEquip, getBuddyTrickName } from '../state/gameState.js';
 import {
   BUDDIES,
   BUDDY_HATS,
@@ -176,6 +176,17 @@ export function initWorkshopOverlay(hostEl, { onChanged, onClose } = {}) {
   function renderBuddyTab(state) {
     const buddyList = Array.isArray(BUDDIES) ? BUDDIES : Object.values(BUDDIES || {});
     const hatList = Array.isArray(BUDDY_HATS) ? BUDDY_HATS : Object.values(BUDDY_HATS || {});
+    const lv = Math.max(1, Number(state.buddyBondLevel) || 1);
+    const xp = Math.max(0, Number(state.buddyBondXp) || 0);
+    const xpInLv = xp % 3;
+    const hearts = '💛'.repeat(xpInLv) + '🤍'.repeat(3 - xpInLv);
+    const treats = Math.max(0, Number(state.buddyTreats) || 0);
+
+    const bondCard = el('div', { className: 'workshop-bond-card' }, [
+      el('span', { text: `💛 Bond Level ${lv} (${hearts})` }),
+      el('span', { text: `✨ Trick: ${getBuddyTrickName(lv)}` }),
+      el('span', { text: `🍓 ${treats} Berry Treats` }),
+    ]);
 
     const buddiesGrid = el('div', { className: 'workshop-grid is-buddies' },
       buddyList.map((b) => renderItemCard({
@@ -198,6 +209,7 @@ export function initWorkshopOverlay(hostEl, { onChanged, onClose } = {}) {
     );
 
     return el('div', { className: 'workshop-sections' }, [
+      bondCard,
       el('div', { className: 'workshop-section-title', text: '🐾 Choose Your BC Buddy' }),
       buddiesGrid,
       el('div', { className: 'workshop-section-title', text: '🎩 Pick a Silly Hat' }),

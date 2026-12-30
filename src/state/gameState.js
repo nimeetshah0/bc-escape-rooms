@@ -63,6 +63,9 @@ export function createDefaultState() {
     },
     bestCombo: 0,
     secretsFound: 0,
+    buddyBondXp: 0,
+    buddyBondLevel: 1,
+    buddyTreats: 2,
   };
 }
 
@@ -143,6 +146,10 @@ export function normalizeState(parsed) {
 
   const bestCombo = Math.max(0, Math.round(Number(parsed.bestCombo) || 0));
   const secretsFound = Math.max(0, Math.round(Number(parsed.secretsFound) || 0));
+  const buddyBondXp = Math.max(0, Math.round(Number(parsed.buddyBondXp) || 0));
+  const buddyBondLevel = Math.max(1, Math.round(Number(parsed.buddyBondLevel) || (Math.floor(buddyBondXp / 3) + 1)));
+  const rawTreats = parsed.buddyTreats;
+  const buddyTreats = rawTreats === undefined ? 2 : Math.max(0, Math.round(Number(rawTreats) || 0));
 
   return {
     gradeMode,
@@ -172,6 +179,9 @@ export function normalizeState(parsed) {
     dailyProgress,
     bestCombo,
     secretsFound,
+    buddyBondXp,
+    buddyBondLevel,
+    buddyTreats,
   };
 }
 
@@ -533,4 +543,60 @@ export function recordBestCombo(combo) {
     return { isNewBest: true, bestCombo: _state.bestCombo };
   }
   return { isNewBest: false, bestCombo: _state.bestCombo || 0 };
+}
+
+export function getBuddyTrickName(level = 1) {
+  const lv = Math.max(1, Math.round(Number(level) || 1));
+  if (lv === 1) return 'Happy Spin';
+  if (lv === 2) return 'Disco Hop Dance';
+  if (lv === 3) return 'Super Backflip';
+  return 'Starlight Somersault';
+}
+
+export function addBuddyTreats(amount = 1) {
+  const delta = Math.max(0, Math.round(Number(amount) || 0));
+  if (delta > 0) {
+    _state.buddyTreats = Math.max(0, Number(_state.buddyTreats) || 0) + delta;
+    notify('buddy-treats');
+  }
+  return _state.buddyTreats || 0;
+}
+
+export function grantBuddyBond(xpGain = 1) {
+  const xpPerLevel = 3;
+  const gain = Math.max(0, Math.round(Number(xpGain) || 0));
+  const prevLevel = Math.max(1, Number(_state.buddyBondLevel) || 1);
+  _state.buddyBondXp = Math.max(0, Number(_state.buddyBondXp) || 0) + gain;
+  const nextLevel = Math.floor(_state.buddyBondXp / xpPerLevel) + 1;
+  const leveledUp = nextLevel > prevLevel;
+  let bonusStars = 0;
+  if (leveledUp) {
+    _state.buddyBondLevel = nextLevel;
+    bonusStars = (nextLevel - prevLevel) * 5;
+    _state.mapleStars = (Number(_state.mapleStars) || 0) + bonusStars;
+  }
+  notify('buddy-bond');
+  return {
+    leveledUp,
+    level: _state.buddyBondLevel || 1,
+    xp: _state.buddyBondXp,
+    xpInLevel: _state.buddyBondXp % xpPerLevel,
+    xpPerLevel,
+    bonusStars,
+    trickName: getBuddyTrickName(_state.buddyBondLevel || 1),
+  };
+}
+
+export function feedBuddyTreat() {
+  const cur = Math.max(0, Number(_state.buddyTreats) || 0);
+  if (cur < 1) {
+    return { ok: false, reason: 'No treats left — solve a BC puzzle to earn a 🍓 Berry Treat!' };
+  }
+  _state.buddyTreats = cur - 1;
+  const bond = grantBuddyBond(1);
+  return {
+    ok: true,
+    treatsLeft: _state.buddyTreats,
+    ...bond,
+  };
 }

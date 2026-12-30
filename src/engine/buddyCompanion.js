@@ -35,8 +35,35 @@ export function createBuddyCompanion(THREE, scene, { buddyId = 'bear', hatId = '
   let currentYaw = 0;
   let celebrateTimer = 0;
   let celebrateDuration = 0.95;
+  let petTimer = 0;
+  let petDuration = 0.65;
+  let trickTimer = 0;
+  let trickDuration = 1.0;
+  let trickLevel = 1;
   let pointTimer = 0;
   let pointTarget = new THREE.Vector3();
+  let leadTimer = 0;
+  let leadTarget = new THREE.Vector3();
+
+  // Snug invisible hitbox so proximity focus & direct clicks/taps on Buddy work cleanly
+  const hitGeo = new THREE.BoxGeometry(0.95, 1.15, 0.95);
+  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+  const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+  hitMesh.position.set(0, 0.52, 0);
+  hitMesh.userData.interactId = 'buddy:pet';
+  root.add(hitMesh);
+
+  function getInteractable() {
+    return {
+      id: 'buddy:pet',
+      kind: 'buddy',
+      spec: { id: 'buddy:pet', title: 'Buddy' },
+      position: root.position,
+      lookTarget: root.position,
+      hitMesh,
+      radius: 2.35,
+    };
+  }
 
   function trackGeo(g) {
     ownedGeos.push(g);
@@ -485,7 +512,10 @@ export function createBuddyCompanion(THREE, scene, { buddyId = 'bear', hatId = '
     currentZ = clampBound(sz - 1.15);
     root.position.set(currentX, 0, currentZ);
     celebrateTimer = 0;
+    petTimer = 0;
+    trickTimer = 0;
     pointTimer = 0;
+    leadTimer = 0;
     if (petGroup) {
       petGroup.position.set(0, 0, 0);
       petGroup.rotation.set(0, 0, 0);
@@ -495,6 +525,21 @@ export function createBuddyCompanion(THREE, scene, { buddyId = 'bear', hatId = '
 
   function celebrate() {
     celebrateTimer = celebrateDuration;
+  }
+
+  function pet() {
+    petTimer = petDuration;
+  }
+
+  function doTrick(level = 1) {
+    trickLevel = Math.max(1, Math.round(Number(level) || 1));
+    trickTimer = trickDuration;
+  }
+
+  function leadTo(targetPos) {
+    if (!targetPos) return;
+    leadTarget.set(targetPos.x ?? 0, targetPos.y ?? 0.5, targetPos.z ?? 0);
+    leadTimer = 5.0;
   }
 
   function pointTo(targetPos) {
@@ -523,22 +568,34 @@ export function createBuddyCompanion(THREE, scene, { buddyId = 'bear', hatId = '
     const rightX = Math.cos(playerYaw);
     const rightZ = -Math.sin(playerYaw);
 
+    const distToPlayer = Math.hypot(currentX - px, currentZ - pz);
     let desiredX = px + rightX * 1.15 + fwdX * 1.55;
     let desiredZ = pz + rightZ * 1.15 + fwdZ * 1.55;
 
-    if (pointTimer > 0) {
+    if (leadTimer > 0) {
+      leadTimer = Math.max(0, leadTimer - safeDt);
+      const ldx = currentX - leadTarget.x;
+      const ldz = currentZ - leadTarget.z;
+      const ld = Math.hypot(ldx, ldz) || 1;
+      desiredX = leadTarget.x + (ldx / ld) * 0.65;
+      desiredZ = leadTarget.z + (ldz / ld) * 0.65;
+    } else if (pointTimer > 0) {
       pointTimer = Math.max(0, pointTimer - safeDt);
       const dx = pointTarget.x - px;
       const dz = pointTarget.z - pz;
       const d = Math.hypot(dx, dz) || 1;
       desiredX = px + (dx / d) * Math.min(2.1, Math.max(1.2, d - 0.8));
       desiredZ = pz + (dz / d) * Math.min(2.1, Math.max(1.2, d - 0.8));
+    } else if (distToPlayer < 1.85) {
+      // Hold still so Buddy never backs away when you walk up to pet them!
+      desiredX = currentX;
+      desiredZ = currentZ;
     }
 
     desiredX = clampBound(desiredX);
     desiredZ = clampBound(desiredZ);
 
-    const followLerp = Math.min(1, safeDt * 3.8);
+    const followLerp = Math.min(1, safeDt * (leadTimer > 0 ? 4.8 : 3.8));
     const prevX = currentX;
     const prevZ = currentZ;
     currentX = clampBound(currentX + (desiredX - currentX) * followLerp);
@@ -546,11 +603,13 @@ export function createBuddyCompanion(THREE, scene, { buddyId = 'bear', hatId = '
 
     const moveSpeed = Math.hypot(currentX - prevX, currentZ - prevZ) / safeDt;
 
-    // Turn smoothly toward active hint/point target, or slightly toward player
+    // Turn smoothly toward active lead/hint/point target, or affectionately toward player
     let targetYaw = Math.atan2(px - currentX, pz - currentZ);
-    if (pointTimer > 0) {
+    if (leadTimer > 0) {
+      targetYaw = Math.atan2(leadTarget.x - currentX, leadTarget.z - currentZ);
+    } else if (pointTimer > 0) {
       targetYaw = Math.atan2(pointTarget.x - currentX, pointTarget.z - currentZ);
-    } else if (hintTargetPos) {
+    } else if (distToPlayer >= 1.85 && hintTargetPos) {
       targetYaw = Math.atan2((hintTargetPos.x ?? 0) - currentX, (hintTargetPos.z ?? 0) - currentZ);
     } else if (moveSpeed > 0.35) {
       targetYaw = Math.atan2(currentX - prevX, currentZ - prevZ);
@@ -560,8 +619,34 @@ export function createBuddyCompanion(THREE, scene, { buddyId = 'bear', hatId = '
     root.position.set(currentX, 0, currentZ);
     root.rotation.y = currentYaw;
 
-    // Celebratory 3D backflip + jump!
-    if (celebrateTimer > 0) {
+    // Reset dynamic rotations before applying active animation
+    petGroup.rotation.y = 0;
+    petGroup.rotation.z = 0;
+
+    // Trick animation (Lv 1: 720° spin, Lv 2: disco hop dance, Lv 3+: high backflip + spin!)
+    if (trickTimer > 0) {
+      trickTimer = Math.max(0, trickTimer - safeDt);
+      const t = 1 - trickTimer / trickDuration;
+      if (trickLevel === 1) {
+        petGroup.position.y = Math.sin(t * Math.PI) * 0.55;
+        petGroup.rotation.x = 0;
+        petGroup.rotation.y = t * Math.PI * 4;
+        petGroup.scale.set(1, 1 + Math.sin(t * Math.PI) * 0.08, 1);
+      } else if (trickLevel === 2) {
+        petGroup.position.y = Math.abs(Math.sin(t * Math.PI * 4)) * 0.38;
+        petGroup.rotation.x = 0;
+        petGroup.rotation.z = Math.sin(t * Math.PI * 6) * 0.28;
+        const sq = 1 + Math.sin(t * Math.PI * 8) * 0.12;
+        petGroup.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
+      } else {
+        petGroup.position.y = Math.sin(t * Math.PI) * 1.05;
+        petGroup.rotation.x = -t * Math.PI * 2;
+        petGroup.rotation.y = t * Math.PI * 2;
+        const sq = 1 + Math.sin(t * Math.PI * 2) * 0.12;
+        petGroup.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
+      }
+    } else if (celebrateTimer > 0) {
+      // Celebratory 3D backflip + jump!
       celebrateTimer = Math.max(0, celebrateTimer - safeDt);
       const t = 1 - celebrateTimer / celebrateDuration; // 0 -> 1
       const jumpY = Math.sin(t * Math.PI) * 0.92;
@@ -569,23 +654,34 @@ export function createBuddyCompanion(THREE, scene, { buddyId = 'bear', hatId = '
       petGroup.rotation.x = -t * Math.PI * 2;
       const squash = 1 + Math.sin(t * Math.PI * 2) * 0.1;
       petGroup.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
+    } else if (petTimer > 0) {
+      // Happy petting squash-and-stretch wiggle + joyful bounce!
+      petTimer = Math.max(0, petTimer - safeDt);
+      const t = 1 - petTimer / petDuration;
+      petGroup.position.y = Math.abs(Math.sin(t * Math.PI * 2)) * 0.26;
+      petGroup.rotation.x = 0;
+      petGroup.rotation.z = Math.sin(t * Math.PI * 6) * 0.16 * (1 - t);
+      const sq = 1 + Math.sin(t * Math.PI * 4) * 0.14;
+      petGroup.scale.set(sq, 1 / Math.sqrt(sq), sq);
     } else {
       const bobSpeed = moveSpeed > 0.25 ? 11.5 : 4.2;
       const bobAmp = moveSpeed > 0.25 ? 0.12 : 0.045;
       const bounce = Math.abs(Math.sin(elapsed * bobSpeed)) * bobAmp;
-      petGroup.position.y = bounce + (pointTimer > 0 ? Math.abs(Math.sin(elapsed * 8.5)) * 0.08 : 0);
+      const excitedHop = (pointTimer > 0 || leadTimer > 0) ? Math.abs(Math.sin(elapsed * 8.5)) * 0.09 : 0;
+      petGroup.position.y = bounce + excitedHop;
       petGroup.rotation.x = moveSpeed > 0.25 ? 0.08 : 0;
       const breath = 1 + Math.sin(elapsed * 3.8) * 0.025;
       petGroup.scale.set(1, breath, 1);
     }
 
     // Alive tail wag, owl wing flap & cape flutter
+    const fast = celebrateTimer > 0 || petTimer > 0 || trickTimer > 0;
     if (tailPivot) {
-      tailPivot.rotation.y = Math.sin(elapsed * (celebrateTimer > 0 ? 18 : 6.2)) * 0.38;
+      tailPivot.rotation.y = Math.sin(elapsed * (fast ? 20 : 6.2)) * (fast ? 0.52 : 0.38);
     }
     if (wingL && wingR) {
-      const flapAmp = celebrateTimer > 0 ? 0.95 : moveSpeed > 0.25 ? 0.52 : 0.16;
-      const flap = Math.sin(elapsed * (celebrateTimer > 0 ? 22 : 8.5)) * flapAmp;
+      const flapAmp = fast ? 0.95 : moveSpeed > 0.25 ? 0.52 : 0.16;
+      const flap = Math.sin(elapsed * (fast ? 22 : 8.5)) * flapAmp;
       wingL.rotation.z = flap;
       wingR.rotation.z = -flap;
     }
@@ -596,6 +692,8 @@ export function createBuddyCompanion(THREE, scene, { buddyId = 'bear', hatId = '
 
   function dispose() {
     disposeCurrentPet();
+    hitGeo.dispose();
+    hitMat.dispose();
     if (root.parent) root.parent.remove(root);
     toonGrad?.dispose?.();
     inkMat?.dispose?.();
@@ -606,9 +704,13 @@ export function createBuddyCompanion(THREE, scene, { buddyId = 'bear', hatId = '
 
   return {
     group: root,
+    getInteractable,
     setAppearance,
     resetForRoom,
     celebrate,
+    pet,
+    doTrick,
+    leadTo,
     pointTo,
     update,
     dispose,

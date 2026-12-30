@@ -3015,3 +3015,34 @@ dialog {
     animation: none !important;
   }
 }
+
+/* Interactive 3D Buddy Action Row & Workshop Bond Card */
+.buddy-action-row {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.buddy-action-row .inspect-cta {
+  padding: 0 14px;
+  min-height: 46px;
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+
+.workshop-bond-card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fef9c3;
+  border: 3px solid #11131a;
+  box-shadow: 3px 3px 0 #11131a;
+  font-size: 0.86rem;
+  font-weight: 900;
+  color: #11131a;
+}

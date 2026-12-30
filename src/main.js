@@ -93,6 +93,7 @@ function bootstrap() {
   let dayState = createDayState(initialState.dayNumber || 1, initialState, initialState.gradeMode);
   let currentRoomObj = null;
   let lastPromptId = '';
+  let pettedThisRoom = false;
 
   let hub;
   let drafting;
@@ -138,11 +139,12 @@ function bootstrap() {
     });
     sceneManager.requestShadowUpdate();
     const spawn = ENTRY_SPAWN[spawnDir] || ENTRY_SPAWN.S;
+    pettedThisRoom = false;
     controller.setRoomData({
       spawn,
       bounds: currentRoomObj.bounds,
       colliders: currentRoomObj.colliders,
-      interactables: currentRoomObj.interactables,
+      interactables: [...currentRoomObj.interactables, buddy.getInteractable()],
     });
     buddy.resetForRoom(spawn);
     lastPromptId = '';
@@ -160,9 +162,97 @@ function bootstrap() {
     updateControlsActive();
   }
 
+  function celebrateBuddyLevelUp(res) {
+    sceneManager.spawnConfetti(buddy.group.position, 28);
+    sceneManager.triggerShake(0.06, 0.22);
+    playSecretSound();
+    const sticker = pickUnownedSticker(gameState.getState().collectedStickers);
+    if (sticker?.id) gameState.collectSticker(sticker.id);
+    hud?.showToast(`💛 Bond Lv ${res.level}! Unlocked ${res.trickName} +${res.bonusStars} ⭐${sticker ? ` & ${sticker.emoji} ${sticker.name} sticker!` : '!'}`);
+  }
+
+  function doPetBuddy() {
+    const bm = getActiveBuddyMeta();
+    hands.triggerAction('grab');
+    buddy.pet();
+    sceneManager.spawnHearts(buddy.group.position, 10);
+    playBuddyCheer();
+    hud?.showComicPop('AWW! 💛', 'rose');
+    if (!pettedThisRoom) {
+      pettedThisRoom = true;
+      const bond = gameState.grantBuddyBond(1);
+      if (bond.leveledUp) {
+        celebrateBuddyLevelUp(bond);
+        showBuddyBubble(`${bm.cheer} Bond Level ${bond.level}!`, bm.emoji);
+      } else {
+        showBuddyBubble(`Hehe! That tickles! (${bond.xpInLevel}/${bond.xpPerLevel} 💛)`, bm.emoji);
+      }
+    } else {
+      showBuddyBubble('Hehe! That tickles! 💛', bm.emoji);
+    }
+    hud?.render();
+    lastPromptId = '';
+  }
+
+  function doSniffSecret() {
+    const cur = getCurrentRoom(dayState);
+    const bm = getActiveBuddyMeta();
+    let target = null;
+    let label = 'next door';
+    const unfoundSec = cur?.secrets?.find((sec) => !sec.revealed);
+    if (unfoundSec) {
+      target = currentRoomObj?.getInteractableById(`secret:${unfoundSec.id}`);
+      label = unfoundSec.label || 'hidden secret';
+    } else if (cur?.lever?.unlocked && !cur.lever.pulled) {
+      target = currentRoomObj?.getInteractableById(`lever:${cur.lever.id}`);
+      label = cur.lever.label || 'Red Lever';
+    } else if (cur?.puzzle && !cur.puzzleSolved) {
+      target = currentRoomObj?.getInteractableById('puzzle:main');
+      label = cur.puzzle.title || 'puzzle';
+    } else {
+      target = currentRoomObj?.getInteractableById('door:N') || currentRoomObj?.interactables?.find((x) => x.kind === 'door');
+      label = 'next door';
+    }
+    if (target) {
+      buddy.leadTo(target.position);
+      controller.faceTarget(target);
+      playBuddyCheer();
+      showBuddyBubble(`SNIFF SNIFF! Follow me to the ${label}!`, bm.emoji);
+    } else {
+      showBuddyBubble('Everything looks sparkling clean in here!', bm.emoji);
+    }
+  }
+
+  function doFeedBuddy() {
+    const bm = getActiveBuddyMeta();
+    const res = gameState.feedBuddyTreat();
+    if (!res.ok) {
+      playSound('retry');
+      showBuddyBubble('Solve a BC puzzle to earn a 🍓 Berry Treat!', bm.emoji);
+      return;
+    }
+    hands.triggerAction('grab');
+    buddy.doTrick(res.level);
+    sceneManager.spawnHearts(buddy.group.position, 14);
+    playBuddyCheer();
+    if (res.leveledUp) {
+      hud?.showComicPop(`BOND LV ${res.level}!`, 'gold');
+      celebrateBuddyLevelUp(res);
+      showBuddyBubble(`${bm.cheer} New trick: ${res.trickName}!`, bm.emoji);
+    } else {
+      hud?.showComicPop('YUM! 🍓', 'gold');
+      showBuddyBubble(`Yum! Watch my ${res.trickName}! (${res.xpInLevel}/${res.xpPerLevel} 💛)`, bm.emoji);
+    }
+    hud?.render();
+    lastPromptId = '';
+  }
+
   function renderInspectPrompt(target) {
     if (!inspectPromptRoot) return;
-    const tid = target ? `${target.id}:${dayState.steps}` : '';
+    const treats = Number(gameState.getState().buddyTreats || 0);
+    const tid = target
+      ? (target.kind === 'buddy' ? `buddy:${treats}` : `${target.id}:${dayState.steps}`)
+      : '';
     if (tid === lastPromptId) return;
     lastPromptId = tid;
     inspectPromptRoot.textContent = '';
@@ -172,6 +262,28 @@ function bootstrap() {
       return;
     }
     reticleDot?.classList.add('is-focus');
+
+    if (target.kind === 'buddy') {
+      const row = document.createElement('div');
+      row.className = 'buddy-action-row';
+      const mkBtn = (text, fn) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'ui-btn inspect-cta';
+        b.textContent = text;
+        b.addEventListener('click', fn);
+        return b;
+      };
+      row.append(
+        mkBtn('💛 PET', doPetBuddy),
+        mkBtn('🔎 SNIFF', doSniffSecret),
+        mkBtn(`🍓 TREAT (${treats})`, doFeedBuddy),
+      );
+      inspectPromptRoot.appendChild(row);
+      inspectPromptRoot.hidden = false;
+      return;
+    }
+
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'ui-btn inspect-cta';
@@ -209,6 +321,10 @@ function bootstrap() {
 
   function handleInteract(target) {
     if (!target) return;
+    if (target.kind === 'buddy') {
+      doPetBuddy();
+      return;
+    }
     const cur = getCurrentRoom(dayState);
 
     if (target.kind === 'door') {
@@ -644,6 +760,7 @@ function bootstrap() {
         prompt: `${wb.title}:${cur?.seed}`,
       });
       if (starsEarned > 0) gameState.addMapleStars(starsEarned);
+      gameState.addBuddyTreats(1);
       gameState.recordBestCombo(comboStreak);
       if (bonusSticker?.id) gameState.collectSticker(bonusSticker.id);
       gameState.recordDailyQuestEvent('solve_2', 1);
@@ -654,11 +771,11 @@ function bootstrap() {
       sceneManager.triggerShake(0.06, 0.22);
       hud?.showComicPop(comboStreak >= 2 ? `×${comboStreak} COMBO!` : 'SOLVED!', 'gold');
       const bm = getActiveBuddyMeta();
-      showBuddyBubble(`${bm.cheer}${starsEarned ? ` +${starsEarned} ⭐!` : ''}`, bm.emoji);
+      showBuddyBubble(`${bm.cheer}${starsEarned ? ` +${starsEarned} ⭐` : ''} +1 🍓!`, bm.emoji);
 
       controller.exitInspect();
       hud?.render();
-      if (msg) hud?.showToast(msg);
+      if (msg) hud?.showToast(`${msg} (+1 🍓 Treat)`);
       lastPromptId = '';
       updateControlsActive();
     },
